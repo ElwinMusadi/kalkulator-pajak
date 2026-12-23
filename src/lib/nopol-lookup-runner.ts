@@ -15,6 +15,7 @@ import type {
   NopolLookupStatus,
   VehicleData,
   VehicleDataSourceMode,
+  VehicleDataSourceName,
 } from "../types/tax"
 import {
   isAbortError,
@@ -40,7 +41,7 @@ export type NopolLookupFn = (
 export interface NopolLookupState {
   status: NopolLookupStatus
   vehicleData: VehicleData | null
-  lookupSource: Extract<VehicleDataSourceMode, "d1" | "api"> | null
+  lookupSource: VehicleDataSourceName | null
   /** Pesan aman untuk pengguna; null = UI memakai pesan generik. */
   errorMessage: string | null
   /** True bila server menolak karena izin (HTTP 403). */

@@ -1,16 +1,18 @@
 import type {
   VehicleData,
   VehicleDataSourceMode,
+  VehicleDataSourceName,
   VehicleLookupResult,
 } from "../../types/tax"
 
-export type { VehicleData, VehicleDataSourceMode, VehicleLookupResult }
+export type { VehicleData, VehicleDataSourceMode, VehicleDataSourceName, VehicleLookupResult }
 
 /**
- * Interface abstrak untuk satu sumber data kendaraan (D1 atau API).
+ * Interface abstrak untuk satu sumber data kendaraan (D1, API Data Potensi,
+ * atau API Senacode sebagai cadangan).
  */
 export interface VehicleDataSource {
-  readonly name: "d1" | "api"
+  readonly name: VehicleDataSourceName
   lookup(nopol: string): Promise<VehicleLookupResult>
 }
 

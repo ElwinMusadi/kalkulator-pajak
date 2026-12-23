@@ -1,6 +1,17 @@
 # AI Context Snapshot: Kalkulator Pajak Kendaraan NTT
 
-Dokumen ini berisi rangkuman teknis aplikasi. Pembaruan November dan Oktober 2026 di bawah menjadi acuan untuk perilaku aktif; snapshot September pada bagian berikutnya bersifat historis jika bertentangan.
+Dokumen ini berisi rangkuman teknis aplikasi. Pembaruan Desember, November, dan Oktober 2026 di bawah menjadi acuan untuk perilaku aktif; snapshot September pada bagian berikutnya bersifat historis jika bertentangan.
+
+## Sumber cadangan API Senacode — Desember 2026
+
+- **Urutan lookup** (`functions/api/njkb/[nopol].ts` → `lookupWithFallback`, `src/services/vehicle-data/fallback.ts`): API Data Potensi tetap sumber utama. API Senacode dipanggil **hanya** bila Data Potensi menjawab tidak ditemukan (HTTP 404 atau `vehicle_status: not_found`). Error Data Potensi (timeout, HTTP error, `region_not_allowed`, payload rusak) dikembalikan apa adanya tanpa cadangan. Kedua sumber tidak menemukan → 404. Data Potensi tidak menemukan lalu Senacode error → 5xx dengan kode `SENACODE_*` dan pesan "Nopol tidak ada di Data Potensi, dan sumber cadangan gagal: … Coba lagi atau lengkapi data secara manual." (bukan "tidak ditemukan", karena data mungkin ada di cadangan).
+- **Kontrak Senacode**: `POST https://api.senacode.my.id/kendaraan/`, header `X-Api-Key`, body `{"nopol":"DH2565LB"}` (spasi/huruf kecil diterima). Ditemukan: HTTP 200 `{status:"success", count:1, data:{…}}` (data **objek**). Tidak ditemukan: HTTP 404 `{status:"success", count:0, data:[]}` (data **array**). Format Nopol ditolak/body kosong: 400. Kunci kosong/salah: 401. Kuota **30 permintaan/menit per kunci** (header `x-ratelimit-limit/remaining/reset`, reset dalam detik). Latensi teramati 3–6 detik bila ditemukan, ±1,4 detik bila tidak.
+- **Adapter** `src/services/vehicle-data/senacode-source.ts`: timeout default 10 detik, tanpa retry (kuota dipakai bersama), redirect tidak diikuti. 404 dan 400 → not_found (Nopol sudah divalidasi endpoint; 400 berarti Senacode tidak dapat mencarinya). 401/403 → `SENACODE_AUTH_ERROR`; 429 → pesan tunggu dari `Retry-After`/`x-ratelimit-reset`; 5xx/3xx → `SENACODE_UPSTREAM_HTTP_ERROR`; timeout → `SENACODE_CLIENT_TIMEOUT`; bukan JSON → `SENACODE_INVALID_PAYLOAD`.
+- **Mapper** `src/services/vehicle-data/senacode-mapper.ts` (allowlist): `no_polisi` wajib sama dengan Nopol yang dicari; lebih dari satu kendaraan → error. `nama`, `jenis`, `jatuh_tempo` (YYYY-MM-DD) → `jatuhTempoPajak`, `jatuh_tempo_stnk` (DD-MM-YYYY) → `jatuhTempoStnk`, `cc` → `isiSilinder`, `warna_plat`, `uptd_asal` → `originUpt`. NJKB dari `njkb_raw` dicocokkan dengan teks `njkb` ("12,600,000"); beda/rusak → 502, kosong → 0 (isi manual). Bobot dari `njkb_detail.bobot`; tidak ada → `BOBOT_MAP` per jenis; rusak → 502. **Senacode tidak memuat NJUB dan waktu sinkronisasi**: `njub` = 0, `syncedAt` = null; `rubah_bentuk`/`kode_rubah_bentuk` diteruskan sebagai `ubahBentuk` agar petugas memeriksa NJUB. Alamat, telepon, nomor rangka/mesin, BPKB, merk/tipe, penggunaan tidak pernah dibaca.
+- **Hasil** memuat `source: "senacode"` dan `ubahBentuk`. UI: dialog *Sumber Data Kendaraan* menampilkan Utama (Data Potensi) dan Cadangan (Senacode); hasil pencarian dari cadangan menampilkan kolom "Sumber Data: API Senacode (cadangan)" menggantikan "Sinkronisasi Data", ditambah peringatan dan tahap Dasar Pengenaan terbuka bila ada ubah bentuk.
+- **Konfigurasi**: secret Pages `SENACODE_API_KEY` (tanpa awalan `VITE_`); opsional `SENACODE_API_URL` dan `SENACODE_API_TIMEOUT_MS`. Lokal: `.dev.vars` (Pages Functions tidak membaca `.env.local`). Tanpa kunci, cadangan nonaktif dan lookup berperilaku seperti sebelumnya. Log `vehicle_lookup_fallback` mencatat `outcome` (`unconfigured`/`found`/`not_found`/`error`), `code`, dan durasi tanpa Nopol.
+- **Tests**: `tests/senacode-source.test.ts` (parser, mapper, adapter HTTP, `lookupWithFallback`) dan bagian fallback di `tests/njkb-endpoint.integration.test.ts`; keduanya bagian `npm run test:vehicle`.
+- PINTU memakai pencarian sendiri (`app/Actions/LookUpVehicle.php`), tidak terdampak.
 
 ## Pembaruan aturan pajak — November 2026 (Pergub 64/2026)
 
@@ -43,7 +54,7 @@ Admin mengirim pengumuman (mis. perubahan perhitungan) ke perangkat pegawai lewa
 
 ## Pembaruan integrasi — Oktober 2026
 
-- Lookup kendaraan memakai satu sumber: API Data Potensi NTT, `GET /api/v1/vehicle/:nopol` pada server API pusat. Browser tetap memanggil Pages Function `/api/njkb/:nopol` dengan sesi pengguna; kredensial Cloudflare Access tidak dikirim ke browser.
+- Lookup kendaraan memakai satu sumber: API Data Potensi NTT, `GET /api/v1/vehicle/:nopol` pada server API pusat (sejak Desember 2026 ditambah cadangan API Senacode bila Nopol tidak ditemukan; lihat bagian Desember 2026). Browser tetap memanggil Pages Function `/api/njkb/:nopol` dengan sesi pengguna; kredensial Cloudflare Access tidak dikirim ke browser.
 - Backend tidak memakai tabel `vehicle_njkb` sebagai fallback. API 404 adalah hasil akhir tidak ditemukan; kegagalan API ditampilkan, bukan diganti data kendaraan lokal yang mungkin usang. Parameter `source` lama diterima hanya untuk kompatibilitas dan tidak memilih sumber lagi.
 - NJKB berasal dari `njkb.value`, bobot dari `njkb.weight`, dan **NJUB dari `potensi.njub`**. NJUB nol valid; nominal yang dikirim tetapi rusak tidak boleh diam-diam dianggap nol. Dasar pengenaan tetap `(NJKB + NJUB) × bobot`, dengan seluruh kebijakan kalkulator yang sudah berlaku.
 - Warna plat dari `registration.plate_color` (cadangan `vehicle.plate_color`), UPT asal dari `administrative.origin_upt`, waktu sinkronisasi dari `potensi.synced_at`. Dataset merupakan salinan potensi tersinkronisasi, bukan lookup BPAD real-time.
@@ -438,6 +449,7 @@ Jika ke depan aplikasi akan diintegrasikan dengan API resmi Samsat/Bapenda NTT (
    - Selama payload API eksternal di-mapping menjadi struktur `VehicleData` di atas, komponen frontend (`tax-calculator-form.tsx`, `use-nopol-lookup.ts`, dll.) tidak memerlukan perombakan.
 3. **Pengelolaan Kredensial**:
    - Satu-satunya kredensial: kunci API Data Potensi (`ptn_…`, dibuat di https://potensi.uptdpenda-kupang.web.id/#kunci), disimpan sebagai secret Pages `POTENSI_API_KEY` dan dikirim sebagai `Authorization: Bearer`. Tanpa kunci, lookup mengembalikan `NJKB_CONFIG_ERROR` tanpa memanggil API.
+   - Sumber cadangan (Desember 2026): kunci API Senacode disimpan sebagai secret Pages `SENACODE_API_KEY` dan dikirim sebagai header `X-Api-Key`. Lokal di `.dev.vars`, bukan `.env.local`.
    - Sejak 2026-10-24 Cloudflare Access dilepas dari `api.uptdpenda-kupang.web.id` (Fase 5). Header `CF-Access-Client-*` dan env `VEHICLE_ACCESS_*` / `NJKB_ACCESS_*` / `CF_ACCESS_*` tidak dipakai lagi; hapus secret lamanya dari Pages.
    - Gunakan `NJKB_API_BASE_URL=https://api.uptdpenda-kupang.web.id` dan `NJKB_API_TIMEOUT_MS=8000` pada environment backend.
    - Jangan letakkan kredensial API eksternal di frontend (`src/` atau `VITE_*`).

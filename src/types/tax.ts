@@ -121,9 +121,18 @@ export interface VehicleData {
   originUpt?: string | null
   /** Waktu sinkronisasi dataset pusat (ISO), null bila tidak tersedia. */
   syncedAt?: string | null
-  source?: "d1" | "api"
+  /**
+   * Keterangan ubah bentuk dari API Senacode (cadangan). Senacode tidak memuat
+   * nilai NJUB, jadi bila terisi petugas perlu memeriksa NJUB secara manual.
+   */
+  ubahBentuk?: string | null
+  /** "senacode" = API cadangan, dipakai bila Nopol tidak ada di Data Potensi. */
+  source?: VehicleDataSourceName
   njkbStatus?: "matched" | "not_found" | "reference_unavailable" | "conflict" | "ambiguous"
 }
+
+/** Asal data kendaraan pada hasil lookup. */
+export type VehicleDataSourceName = "d1" | "api" | "senacode"
 
 /**
  * Mode kompatibilitas sumber data. Lookup produksi selalu memakai API Data
@@ -151,13 +160,21 @@ export type VehicleLookupErrorCode =
   | "NJKB_INVALID_PAYLOAD"
   /** Upstream 403 `region_not_allowed`: nopol di luar wilayah UPT kunci API. */
   | "NJKB_REGION_NOT_ALLOWED"
+  /** API Senacode (cadangan): kunci/URL belum benar di server. */
+  | "SENACODE_CONFIG_ERROR"
+  /** API Senacode menolak kunci API (HTTP 401/403). */
+  | "SENACODE_AUTH_ERROR"
+  | "SENACODE_CLIENT_TIMEOUT"
+  | "SENACODE_UPSTREAM_HTTP_ERROR"
+  | "SENACODE_NETWORK_ERROR"
+  | "SENACODE_INVALID_PAYLOAD"
 
 /** Hasil pencarian data kendaraan dari sumber data */
 export type VehicleLookupResult =
   | {
       status: "found"
       data: VehicleData
-      source: "d1" | "api"
+      source: VehicleDataSourceName
     }
   | {
       status: "not_found"

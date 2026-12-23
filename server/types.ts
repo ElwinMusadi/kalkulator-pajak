@@ -18,6 +18,16 @@ export interface Env {
    */
   POTENSI_API_KEY?: string
   /**
+   * API Senacode, sumber CADANGAN bila Nopol tidak ada di Data Potensi. Kunci
+   * dikirim sebagai header `X-Api-Key` (secret Pages khusus server, tanpa awalan
+   * VITE_). Tanpa kunci, cadangan nonaktif dan perilaku lookup tidak berubah.
+   * URL (default https://api.senacode.my.id/kendaraan/) dan timeout (default
+   * 10000 ms) opsional.
+   */
+  SENACODE_API_KEY?: string
+  SENACODE_API_URL?: string
+  SENACODE_API_TIMEOUT_MS?: string
+  /**
    * Kunci VAPID Web Push (scripts/generate-vapid-keys.ts): publik base64url,
    * privat base64url (secret Pages), dan subject `mailto:`/`https:`. Tanpa
    * ketiganya notifikasi dinonaktifkan; pengumuman tetap tersimpan.

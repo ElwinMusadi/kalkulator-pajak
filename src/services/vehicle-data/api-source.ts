@@ -48,15 +48,15 @@ const REGION_NOT_ALLOWED_MESSAGE =
 
 /**
  * Timeout harus integer finite 1..60000 ms. Nilai lain (0, negatif, NaN,
- * Infinity, pecahan) kembali ke default 8000 ms agar setTimeout tidak langsung abort.
+ * Infinity, pecahan) kembali ke default (8000 ms) agar setTimeout tidak langsung abort.
  */
-export function sanitizeTimeoutMs(value: unknown): number {
+export function sanitizeTimeoutMs(value: unknown, fallback: number = DEFAULT_TIMEOUT_MS): number {
   return typeof value === "number" &&
     Number.isInteger(value) &&
     value >= 1 &&
     value <= MAX_TIMEOUT_MS
     ? value
-    : DEFAULT_TIMEOUT_MS
+    : fallback
 }
 
 /**

@@ -3,10 +3,13 @@
  *
  * Cloudflare Pages Function — GET /api/njkb/:nopol
  *
- * Satu-satunya sumber produksi: API Data Kendaraan pusat (ApiVehicleDataSource).
- * Tidak ada fallback D1. Nama endpoint `/api/njkb` dipertahankan agar client
- * dan cache lama tetap kompatibel. Query `?source=` lama (d1, api, d1_then_api,
- * api_then_d1, atau nilai lain) DIABAIKAN: lookup selalu melalui API.
+ * Sumber utama: API Data Potensi (ApiVehicleDataSource). Bila Nopol TIDAK
+ * DITEMUKAN di sana dan `SENACODE_API_KEY` terpasang, endpoint mencari ke API
+ * Senacode sebagai cadangan (SenacodeVehicleDataSource, lihat lookupWithFallback).
+ * Error Data Potensi (timeout, HTTP error, region_not_allowed) tidak memicu
+ * cadangan. Tidak ada fallback D1. Nama endpoint `/api/njkb` dipertahankan agar
+ * client dan cache lama tetap kompatibel. Query `?source=` lama (d1, api,
+ * d1_then_api, api_then_d1, atau nilai lain) DIABAIKAN.
  *
  * Respons sukses (200):
  * {
@@ -20,8 +23,9 @@
  *   "bobot": 1,
  *   "warnaPlat": "putih" | "hitam" | "merah" | null,
  *   "originUpt": string | null, // label UPT asal (bukan alamat)
- *   "syncedAt": string | null,  // ISO-8601 UTC sinkronisasi dataset pusat
- *   "source": "api",
+ *   "syncedAt": string | null,  // ISO-8601 UTC sinkronisasi dataset pusat; Senacode → null
+ *   "ubahBentuk": string | null,// hanya Senacode: keterangan ubah bentuk (NJUB tidak tersedia)
+ *   "source": "api" | "senacode",
  *   "njkbStatus": "matched" | "not_found"
  * }
  *
@@ -29,10 +33,15 @@
  * 400: { "message": "Nopol tidak valid." }
  * 401/403: { message, code: "UNAUTHENTICATED" | "FORBIDDEN" }
  * 403: { message, code: "NJKB_REGION_NOT_ALLOWED" } — nopol di luar wilayah kunci API.
- * 5xx: { message, code? } — code NJKB_* (lihat VehicleLookupErrorCode).
+ * 5xx: { message, code? } — code NJKB_* (Data Potensi) atau SENACODE_* (cadangan
+ *      gagal setelah Data Potensi tidak menemukan Nopol); lihat VehicleLookupErrorCode.
  */
 
-import { ApiVehicleDataSource } from "../../../src/services/vehicle-data/index.ts"
+import {
+  ApiVehicleDataSource,
+  lookupWithFallback,
+  SenacodeVehicleDataSource,
+} from "../../../src/services/vehicle-data/index.ts"
 import { hasModules, VEHICLE_LOOKUP_REQUIRED_MODULES } from "../../../server/auth/permissions.ts"
 import type { AppFunction, Env } from "../../../server/types.ts"
 
@@ -76,6 +85,18 @@ function createVehicleApiSource(env: Env): ApiVehicleDataSource {
   })
 }
 
+/** Sumber cadangan Senacode; null (fitur nonaktif) bila kunci belum dipasang. */
+function createSenacodeSource(env: Env): SenacodeVehicleDataSource | null {
+  const apiKey = envValue(env.SENACODE_API_KEY)
+  if (!apiKey) return null
+  const timeoutRaw = envValue(env.SENACODE_API_TIMEOUT_MS)
+  return new SenacodeVehicleDataSource({
+    url: envValue(env.SENACODE_API_URL),
+    apiKey,
+    timeoutMs: timeoutRaw === undefined ? undefined : Number(timeoutRaw),
+  })
+}
+
 export const onRequestGet: AppFunction<"nopol"> = async (ctx) => {
   const auth = ctx.data.auth
   if (!auth) {
@@ -109,7 +130,23 @@ export const onRequestGet: AppFunction<"nopol"> = async (ctx) => {
   const startedAt = Date.now()
 
   try {
-    const result = await createVehicleApiSource(ctx.env).lookup(nopol)
+    const { result, fallback } = await lookupWithFallback(
+      createVehicleApiSource(ctx.env),
+      createSenacodeSource(ctx.env),
+      nopol,
+    )
+
+    if (fallback !== "skipped") {
+      // Pemakaian cadangan (kuota Senacode 30/menit) tanpa NOPOL atau payload.
+      console.info(
+        JSON.stringify({
+          event: "vehicle_lookup_fallback",
+          outcome: fallback,
+          ...(result.status === "error" && result.code ? { code: result.code } : {}),
+          elapsedMs: Date.now() - startedAt,
+        }),
+      )
+    }
 
     if (result.status === "found") {
       return jsonResponse(result.data, 200)

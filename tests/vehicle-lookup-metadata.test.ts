@@ -3,6 +3,8 @@ import {
   getVehicleSourceLabel,
   VEHICLE_DATA_SOURCE_DESCRIPTION,
   VEHICLE_DATA_SOURCE_LABEL,
+  VEHICLE_FALLBACK_SOURCE_DESCRIPTION,
+  VEHICLE_FALLBACK_SOURCE_LABEL,
   VEHICLE_NOT_FOUND_MESSAGE,
   VEHICLE_SOURCE_ERROR_MESSAGE,
 } from "../src/lib/vehicle-lookup-metadata.ts"
@@ -24,6 +26,11 @@ for (const label of [getVehicleSourceLabel("api"), getVehicleSourceLabel("d1")])
   assert.doesNotMatch(label ?? "", /D1|NJKB API/)
 }
 pass("Label sumber selalu API Data Kendaraan, tanpa D1/NJKB API NTT")
+
+assert.equal(VEHICLE_FALLBACK_SOURCE_LABEL, "API Senacode")
+assert.equal(getVehicleSourceLabel("senacode"), "API Senacode (cadangan)")
+assert.match(VEHICLE_FALLBACK_SOURCE_DESCRIPTION, /tidak ditemukan di Data Potensi/)
+pass("Sumber cadangan Senacode diberi label tersendiri")
 
 assert.match(VEHICLE_NOT_FOUND_MESSAGE, /tidak ditemukan/i)
 assert.doesNotMatch(VEHICLE_NOT_FOUND_MESSAGE, /error/i)

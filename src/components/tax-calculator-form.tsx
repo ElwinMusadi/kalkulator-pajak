@@ -443,13 +443,15 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
     if (pajakDate) setJatuhTempoPajak(pajakDate);
 
     // Data ditemukan tetapi tidak lengkap: buka tahap yang perlu dilengkapi.
-    // NJUB > 0 juga membuka Dasar Pengenaan agar nilai tambahan terlihat.
+    // NJUB > 0 juga membuka Dasar Pengenaan agar nilai tambahan terlihat, begitu
+    // pula ubah bentuk dari sumber cadangan (NJUB perlu diperiksa manual).
     const sectionsToOpen: FormSection[] = [];
     if (
       vehicleData.njkb <= 0 ||
       !jenisNormal ||
       !vehicleData.bobot ||
       njubValue > 0 ||
+      Boolean(vehicleData.ubahBentuk?.trim()) ||
       ccKurang
     ) {
       sectionsToOpen.push("assessment");

@@ -12,6 +12,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
+  getVehicleSourceLabel,
+  VEHICLE_FALLBACK_SOURCE_DESCRIPTION,
   VEHICLE_NOT_FOUND_MESSAGE,
   VEHICLE_SOURCE_ERROR_MESSAGE,
   type VehicleLookupSource,
@@ -217,6 +219,9 @@ export function NopolLookupMessage({
     const nama = vehicleData.nama?.trim() || null;
     const originUpt = vehicleData.originUpt?.trim() || null;
     const syncedAt = formatSinkronisasi(vehicleData.syncedAt);
+    // Nopol tidak ada di Data Potensi; data dari API Senacode (tanpa NJUB & sinkronisasi).
+    const fromFallback = vehicleData.source === "senacode";
+    const ubahBentuk = vehicleData.ubahBentuk?.trim() || null;
 
     return (
       <div className="animate-fade-up flex min-w-0 flex-col gap-2.5">
@@ -244,14 +249,36 @@ export function NopolLookupMessage({
               EMPTY_VALUE
             )}
           </Fact>
-          <Fact label="Sinkronisasi Data">
-            {syncedAt ? (
-              <span className="numeric break-words">{syncedAt}</span>
-            ) : (
-              EMPTY_VALUE
-            )}
-          </Fact>
+          {fromFallback ? (
+            <Fact label="Sumber Data">
+              <span className="break-words" title={VEHICLE_FALLBACK_SOURCE_DESCRIPTION}>
+                {getVehicleSourceLabel("senacode")}
+              </span>
+            </Fact>
+          ) : (
+            <Fact label="Sinkronisasi Data">
+              {syncedAt ? (
+                <span className="numeric break-words">{syncedAt}</span>
+              ) : (
+                EMPTY_VALUE
+              )}
+            </Fact>
+          )}
         </dl>
+        {ubahBentuk && (
+          <p className="flex min-w-0 items-start gap-1.5 text-xs leading-relaxed text-foreground">
+            <CircleAlert
+              className="mt-0.5 size-3.5 shrink-0 text-warning"
+              aria-hidden="true"
+            />
+            <span className="min-w-0">
+              <span className="font-semibold">
+                Kendaraan tercatat ubah bentuk ({ubahBentuk}).
+              </span>{" "}
+              Sumber cadangan tidak memuat NJUB; periksa dan isi NJUB pada Dasar Pengenaan.
+            </span>
+          </p>
+        )}
         {njkbMissing && (
           <p className="flex min-w-0 items-start gap-1.5 text-xs leading-relaxed text-foreground">
             <CircleAlert

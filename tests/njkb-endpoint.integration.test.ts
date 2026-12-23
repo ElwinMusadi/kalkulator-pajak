@@ -41,6 +41,9 @@ interface TestEnv {
   CF_ACCESS_CLIENT_ID?: string
   CF_ACCESS_CLIENT_SECRET?: string
   POTENSI_API_KEY?: string
+  SENACODE_API_KEY?: string
+  SENACODE_API_URL?: string
+  SENACODE_API_TIMEOUT_MS?: string
 }
 
 const API_KEY = "ptn_k7Q2mX9a_" + "B".repeat(43)
@@ -119,10 +122,10 @@ async function body(response: Response): Promise<Record<string, unknown>> {
   return (await response.json()) as Record<string, unknown>
 }
 
-function jsonUpstream(payload: unknown, status = 200): Response {
+function jsonUpstream(payload: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
   })
 }
 
@@ -667,6 +670,208 @@ try {
     200,
   )
   pass("Nopol invalid → HTTP 400; ?source tidak dikenal diabaikan (200)")
+} finally {
+  globalThis.fetch = originalFetch
+}
+
+// ---------------------------------------------------------------------------
+// Fallback API Senacode: hanya bila Data Potensi tidak menemukan Nopol.
+// ---------------------------------------------------------------------------
+console.log("\nMenjalankan fallback Senacode (endpoint) tests...\n")
+
+const SENACODE_KEY = "kunci-senacode-endpoint-uji"
+const SENACODE_ENV = { ...API_ENV, SENACODE_API_KEY: SENACODE_KEY }
+
+function senacodeVehicle(nopol: string, overrides: Record<string, unknown> = {}) {
+  return {
+    status: "success",
+    message: "Data kendaraan berhasil ditemukan.",
+    count: 1,
+    data: {
+      no_polisi: nopol,
+      nama: "PEMILIK CADANGAN",
+      alamat: "JL. CADANGAN RAHASIA 3",
+      telp: "081299998888",
+      jenis: "SEPEDA MOTOR",
+      uptd_asal: "Kab. Kupang",
+      rubah_bentuk: null,
+      jatuh_tempo: "2024-06-04",
+      jatuh_tempo_stnk: "04-06-2024",
+      cc: "150",
+      no_rangka: "MH3CADANGAN000001",
+      no_mesin: "MSNCADANGAN1",
+      warna_plat: "PUTIH",
+      njkb: "12,600,000",
+      njkb_raw: 12_600_000,
+      njkb_detail: { bobot: "1.000" },
+      ...overrides,
+    },
+  }
+}
+
+type Upstream = () => Response | Promise<Response>
+
+/** Fetch palsu: Data Potensi dan Senacode dibedakan dari URL. */
+function routedFetch(potensi: Upstream, senacode: Upstream) {
+  const calls = { potensi: 0, senacode: 0, senacodeInit: [] as RequestInit[] }
+  globalThis.fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (url.includes("senacode")) {
+      calls.senacode++
+      calls.senacodeInit.push(init ?? {})
+      return senacode()
+    }
+    calls.potensi++
+    return potensi()
+  }
+  return calls
+}
+
+/** Jalankan endpoint sambil menangkap log info/warn (tanpa mencetaknya). */
+async function withLogs<T>(fn: () => Promise<T>): Promise<{ value: T; logs: string[] }> {
+  const logs: string[] = []
+  const original = { info: console.info, warn: console.warn }
+  console.info = (...args: unknown[]) => logs.push(args.map(String).join(" "))
+  console.warn = (...args: unknown[]) => logs.push(args.map(String).join(" "))
+  try {
+    return { value: await fn(), logs }
+  } finally {
+    console.info = original.info
+    console.warn = original.warn
+  }
+}
+
+const NOPOL_FALLBACK = "DH2565LB"
+const potensiNotFound: Upstream = () => new Response(null, { status: 404 })
+
+try {
+  // Data Potensi menemukan data → Senacode tidak dipanggil walau kunci terpasang.
+  {
+    const calls = routedFetch(
+      () => jsonUpstream(officialApiResponse(NOPOL_FALLBACK)),
+      () => jsonUpstream(senacodeVehicle(NOPOL_FALLBACK)),
+    )
+    const { value: response, logs } = await withLogs(() =>
+      callEndpoint({ DB: trackingDb({ calls: 0 }), ...SENACODE_ENV }, NOPOL_FALLBACK),
+    )
+    assert.equal(response.status, 200)
+    assert.equal((await body(response)).source, "api")
+    assert.deepEqual([calls.potensi, calls.senacode], [1, 0])
+    assert.equal(logs.some((log) => log.includes("vehicle_lookup_fallback")), false)
+    pass("Data Potensi found → Senacode tidak dipanggil, tanpa log fallback")
+  }
+
+  // Data Potensi tidak menemukan (HTTP 404 & vehicle_status not_found) → Senacode.
+  for (const potensi of [
+    potensiNotFound,
+    () => jsonUpstream({ status: "vehicle_not_found", vehicle_status: "not_found" }),
+  ]) {
+    const calls = routedFetch(potensi, () => jsonUpstream(senacodeVehicle(NOPOL_FALLBACK)))
+    const { value: response, logs } = await withLogs(() =>
+      callEndpoint({ DB: trackingDb({ calls: 0 }), ...SENACODE_ENV }, NOPOL_FALLBACK),
+    )
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store")
+    const text = await response.text()
+    assert.deepEqual(JSON.parse(text), {
+      nopol: NOPOL_FALLBACK,
+      nama: "PEMILIK CADANGAN",
+      jenis: "SEPEDA MOTOR",
+      jatuhTempoStnk: "2024-06-04",
+      jatuhTempoPajak: "2024-06-04",
+      njkb: 12_600_000,
+      njub: 0,
+      bobot: 1,
+      isiSilinder: 150,
+      warnaPlat: "putih",
+      originUpt: "Kab. Kupang",
+      syncedAt: null,
+      ubahBentuk: null,
+      source: "senacode",
+      njkbStatus: "matched",
+    })
+    for (const secret of ["RAHASIA", "081299998888", "MH3CADANGAN", "MSNCADANGAN", SENACODE_KEY]) {
+      assert.equal(text.includes(secret), false, secret)
+    }
+    assert.deepEqual([calls.potensi, calls.senacode], [1, 1])
+    const init = calls.senacodeInit[0]
+    assert.equal(init.method, "POST")
+    assert.equal((init.headers as Record<string, string>)["X-Api-Key"], SENACODE_KEY)
+    assert.deepEqual(JSON.parse(String(init.body)), { nopol: NOPOL_FALLBACK })
+    const fallbackLog = logs.find((log) => log.includes("vehicle_lookup_fallback"))
+    assert.ok(fallbackLog)
+    assert.equal(JSON.parse(fallbackLog).outcome, "found")
+    assert.equal(logs.every((log) => !log.includes(NOPOL_FALLBACK) && !log.includes(SENACODE_KEY)), true)
+  }
+  pass("Data Potensi not_found (404/payload) → data Senacode, field pribadi & kunci tidak bocor")
+
+  // Kunci Senacode belum dipasang → perilaku lama (404), Senacode tidak dipanggil.
+  {
+    const calls = routedFetch(potensiNotFound, () => jsonUpstream(senacodeVehicle(NOPOL_FALLBACK)))
+    const { value: response, logs } = await withLogs(() =>
+      callEndpoint({ DB: trackingDb({ calls: 0 }), ...API_ENV, SENACODE_API_KEY: "   " }, NOPOL_FALLBACK),
+    )
+    assert.equal(response.status, 404)
+    assert.equal(calls.senacode, 0)
+    assert.equal(JSON.parse(logs.find((log) => log.includes("vehicle_lookup_fallback")) ?? "{}").outcome, "unconfigured")
+    pass("SENACODE_API_KEY kosong → 404 seperti sebelumnya, cadangan tidak dipanggil")
+  }
+
+  // Kedua sumber tidak menemukan → 404.
+  {
+    const calls = routedFetch(potensiNotFound, () =>
+      jsonUpstream({ status: "success", message: "Data kendaraan tidak ditemukan.", count: 0, data: [] }, 404),
+    )
+    const { value: response } = await withLogs(() =>
+      callEndpoint({ DB: trackingDb({ calls: 0 }), ...SENACODE_ENV }, NOPOL_FALLBACK),
+    )
+    assert.equal(response.status, 404)
+    assert.deepEqual(await body(response), { message: "Data kendaraan tidak ditemukan." })
+    assert.deepEqual([calls.potensi, calls.senacode], [1, 1])
+    pass("Data Potensi & Senacode sama-sama tidak menemukan → HTTP 404")
+  }
+
+  // Error Data Potensi (HTTP 500, region_not_allowed) → tanpa cadangan.
+  for (const [potensi, expectedStatus, expectedCode] of [
+    [() => new Response("error", { status: 500 }), 502, "NJKB_UPSTREAM_HTTP_ERROR"],
+    [
+      () => jsonUpstream({ error: { code: "region_not_allowed" } }, 403),
+      403,
+      "NJKB_REGION_NOT_ALLOWED",
+    ],
+  ] as const) {
+    const calls = routedFetch(potensi, () => jsonUpstream(senacodeVehicle(NOPOL_FALLBACK)))
+    const { value: response } = await withLogs(() =>
+      callEndpoint({ DB: trackingDb({ calls: 0 }), ...SENACODE_ENV }, NOPOL_FALLBACK),
+    )
+    assert.equal(response.status, expectedStatus)
+    assert.equal((await body(response)).code, expectedCode)
+    assert.equal(calls.senacode, 0)
+  }
+  pass("Error Data Potensi (HTTP 500, region_not_allowed) → error asli, Senacode tidak dipanggil")
+
+  // Data Potensi not_found + Senacode error → 5xx dengan penjelasan, bisa dicoba lagi.
+  for (const [senacode, expectedStatus, expectedCode, messagePattern] of [
+    [() => jsonUpstream({ status: "error" }, 429, { "x-ratelimit-reset": "30" }), 502, "SENACODE_UPSTREAM_HTTP_ERROR", /30 detik/],
+    [() => jsonUpstream({ status: "error", message: "Akses ditolak" }, 401), 502, "SENACODE_AUTH_ERROR", /menolak kunci/],
+    [() => jsonUpstream(senacodeVehicle("DH0000ZZ")), 502, "SENACODE_INVALID_PAYLOAD", /tidak valid/],
+  ] as const) {
+    routedFetch(potensiNotFound, senacode)
+    const { value: response, logs } = await withLogs(() =>
+      callEndpoint({ DB: trackingDb({ calls: 0 }), ...SENACODE_ENV }, NOPOL_FALLBACK),
+    )
+    assert.equal(response.status, expectedStatus)
+    const json = await body(response)
+    assert.equal(json.code, expectedCode)
+    assert.match(String(json.message), /^Nopol tidak ada di Data Potensi, dan sumber cadangan gagal: /)
+    assert.match(String(json.message), messagePattern)
+    assert.equal(JSON.stringify(json).includes("DH0000ZZ"), false)
+    assert.equal(JSON.stringify(json).includes(SENACODE_KEY), false)
+    const fallbackLog = JSON.parse(logs.find((log) => log.includes("vehicle_lookup_fallback")) ?? "{}")
+    assert.equal(fallbackLog.outcome, "error")
+    assert.equal(fallbackLog.code, expectedCode)
+  }
+  pass("Data Potensi not_found + Senacode 429/401/payload salah → 502 berpenjelasan, tanpa data/kunci bocor")
 } finally {
   globalThis.fetch = originalFetch
 }
