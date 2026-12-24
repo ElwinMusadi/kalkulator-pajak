@@ -87,8 +87,12 @@ export function hasWilayahGempa(rule: PergubRule | null): boolean {
   return rule !== null && rule.diskonTunggakanPersen.gempa !== null
 }
 
+/** Tanggal "YYYY-MM-DD" untuk tampilan: "31 Desember 2026". */
+export function formatTanggalPergub(iso: string): string {
+  return format(parseISO(iso), "d MMMM yyyy", { locale: idLocale })
+}
+
 /** Masa berlaku untuk tampilan: "1 November 2026 – 31 Desember 2026". */
 export function formatMasaBerlaku(rule: PergubRule): string {
-  const tampil = (iso: string) => format(parseISO(iso), "d MMMM yyyy", { locale: idLocale })
-  return `${tampil(rule.mulai)} – ${tampil(rule.sampai)}`
+  return `${formatTanggalPergub(rule.mulai)} – ${formatTanggalPergub(rule.sampai)}`
 }

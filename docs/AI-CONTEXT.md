@@ -20,6 +20,17 @@ Dokumen ini berisi rangkuman teknis aplikasi. Pembaruan Desember, November, dan 
 - **Tests**: `tests/senacode-source.test.ts` (parser, mapper, adapter HTTP, `lookupWithFallback`) dan bagian fallback di `tests/njkb-endpoint.integration.test.ts`; keduanya bagian `npm run test:vehicle`.
 - PINTU memakai pencarian sendiri (`app/Actions/LookUpVehicle.php`), tidak terdampak.
 
+## Mode maintenance pergantian Pergub — Desember 2026
+
+Pergub 64/2026 berakhir 31 Des 2026 dan Pergub 2027 belum terbit. Keputusan pemilik (24 Des 2026): mulai 1 Januari 2027 kalkulator otomatis masuk maintenance sampai perhitungan baru dirilis.
+
+- **Diturunkan dari `PERGUB_RULES`, tanpa sakelar** (`src/lib/maintenance.ts`, `getMaintenance`): aktif bila tidak ada Pergub yang berlaku hari ini dan sudah ada Pergub yang berakhir. Hook `src/hooks/use-maintenance.ts` memakai kalender perangkat dan memeriksa pergantian hari tiap 30 detik serta saat aplikasi kembali ke depan, jadi aplikasi yang terbuka melewati tengah malam ikut tertutup.
+- **Tampilan** (`src/components/maintenance-panel.tsx`): menggantikan formulir dan hasil untuk semua peran. Header tetap tampil (tanpa nama Pergub dan tanpa pengaturan sumber data), sehingga lonceng, modal pembaruan wajib, dan Kelola User tetap berjalan. Footer halaman login ikut menyebut maintenance.
+- **Tombol Aktifkan notifikasi**: `DeviceNotificationPanel` (`notification-center.tsx`) memakai state perangkat yang sama dengan dialog lonceng, termasuk petunjuk iPhone/iPad dan izin yang diblokir. Karena itu `NotificationCenterProvider` kini membungkus seluruh aplikasi setelah login (`App.tsx`), bukan hanya header, dan ajakan notifikasi di modal Info Terbaru dimatikan selama panel ini tampil (`suppressPrompt`).
+- **Mengakhiri maintenance**: tambahkan entri Pergub baru ke `PERGUB_RULES` (dan `PergubId`), uji, lalu deploy. Perangkat yang terbuka mendapat modal pembaruan wajib. **Pemberitahuan ke perangkat tidak terkirim otomatis**: setelah deploy dan perhitungan diperiksa, Admin mengirim pengumuman lewat lonceng.
+- Server tidak memblokir apa pun; perhitungan memang berjalan di browser dan versi tanpa Pergub baru tidak bisa menghitung.
+- **Tes**: `npm run test:maintenance`.
+
 ## Pembaruan aturan pajak — November 2026 (Pergub 64/2026)
 
 Sumber: `docs/Pergub/Pergub 64 Tahun 2026.pdf` dan `docs/Pergub/Daftar Keringanan Pajak (Amnesty) Pergub 64 Tahun 2026.pdf`. Pergub 64/2026 ditetapkan 30 Okt 2026, berlaku **1 Nov – 31 Des 2026**, dan mencabut Pergub 54/2026 (Pasal 11).

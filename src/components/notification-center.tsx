@@ -101,6 +101,9 @@ interface NotificationCenterValue {
 
 const NotificationCenterContext = createContext<NotificationCenterValue | null>(null);
 
+/** Status notifikasi perangkat ini untuk DeviceNotificationPanel. */
+const DeviceNotificationContext = createContext<DeviceNotificationState | null>(null);
+
 function errorMessage(error: unknown, fallback: string): string {
   return isApiError(error) ? error.message : fallback;
 }
@@ -112,15 +115,22 @@ function currentPermission(): NotificationPermission | null {
 /**
  * State pengumuman dan notifikasi perangkat untuk satu sesi aplikasi, dialog
  * lonceng bersama, dan modal Info Terbaru. Tombol lonceng
- * (NotificationBellButton) dapat dipasang di beberapa tempat header tanpa
- * menggandakan state atau dialog.
+ * (NotificationBellButton) dan panel perangkat (DeviceNotificationPanel) dapat
+ * dipasang di beberapa tempat tanpa menggandakan state atau dialog.
  *
  * Modal Info Terbaru tampil:
  * - **wajib** selama ada versi baru: tidak bisa ditutup, hanya "Perbarui sekarang";
  * - saat aplikasi dibuka, bila ada pengumuman belum dibaca atau ajakan notifikasi;
  * - saat pengumuman baru tiba (push) atau notifikasinya diklik ketika aplikasi terbuka.
  */
-export function NotificationCenterProvider({ children }: { children: ReactNode }) {
+export function NotificationCenterProvider({
+  children,
+  suppressPrompt = false,
+}: {
+  children: ReactNode;
+  /** Ajakan notifikasi sudah tampil di halaman (maintenance): jangan ulangi di modal. */
+  suppressPrompt?: boolean;
+}) {
   const user = useAuthenticatedUser();
   const isAdmin = user.role === "admin";
   const [open, setOpenState] = useState(false);
@@ -155,12 +165,14 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
   const permissionRef = useRef(permission);
   const lastSeenRef = useRef(lastSeen);
   const promptDismissedRef = useRef(false);
+  const suppressPromptRef = useRef(suppressPrompt);
   const settleTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     permissionRef.current = permission;
     lastSeenRef.current = lastSeen;
-  }, [permission, lastSeen]);
+    suppressPromptRef.current = suppressPrompt;
+  }, [permission, lastSeen, suppressPrompt]);
 
   /** Pengumuman yang tampil di dialog atau modal dianggap sudah dibaca. */
   const markSeen = useCallback(
@@ -229,7 +241,7 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
         return;
       }
 
-      const prompt = promptDismissedRef.current
+      const prompt = promptDismissedRef.current || suppressPromptRef.current
         ? null
         : notificationPromptKind({
             serverEnabled: loadedConfig.enabled,
@@ -444,10 +456,22 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
   }
 
   const value = useMemo(() => ({ open, setOpen, unread }), [open, setOpen, unread]);
+  const device: DeviceNotificationState = {
+    config,
+    availability,
+    permission,
+    active: deviceActive,
+    busy: deviceBusy,
+    message: deviceMessage,
+    onEnable: () => void handleEnable(),
+    onDisable: () => void handleDisable(),
+  };
 
   return (
     <NotificationCenterContext.Provider value={value}>
-      {children}
+      <DeviceNotificationContext.Provider value={device}>
+        {children}
+      </DeviceNotificationContext.Provider>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto">
           <DialogHeader>
@@ -457,16 +481,7 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
             </DialogDescription>
           </DialogHeader>
 
-          <DeviceNotificationCard
-            config={config}
-            availability={availability}
-            permission={permission}
-            active={deviceActive}
-            busy={deviceBusy}
-            message={deviceMessage}
-            onEnable={() => void handleEnable()}
-            onDisable={() => void handleDisable()}
-          />
+          <DeviceNotificationCard {...device} />
 
           {isAdmin && (
             <AnnouncementComposer
@@ -834,7 +849,7 @@ function OpeningNotificationPrompt({
   );
 }
 
-interface DeviceNotificationCardProps {
+interface DeviceNotificationState {
   config: PushConfigResponse | null;
   availability: PushAvailability;
   permission: NotificationPermission | null;
@@ -843,6 +858,15 @@ interface DeviceNotificationCardProps {
   message: string | null;
   onEnable: () => void;
   onDisable: () => void;
+}
+
+/**
+ * Status dan tombol notifikasi perangkat ini untuk halaman maintenance.
+ * Mematikan notifikasi tetap lewat dialog lonceng.
+ */
+export function DeviceNotificationPanel() {
+  const device = useContext(DeviceNotificationContext);
+  return device ? <DeviceNotificationCard {...device} prominent /> : null;
 }
 
 function DeviceNotificationCard({
@@ -854,14 +878,19 @@ function DeviceNotificationCard({
   message,
   onEnable,
   onDisable,
-}: DeviceNotificationCardProps) {
+  prominent = false,
+}: DeviceNotificationState & {
+  /** Halaman maintenance: tombol besar, teks tentang kapan kalkulator siap. */
+  prominent?: boolean;
+}) {
+  const buttonSize = prominent ? "lg" : "sm";
   let status: ReactNode;
   let action: ReactNode = null;
 
   if (config === null) {
     status = "Memeriksa notifikasi…";
   } else if (!config.enabled) {
-    status = "Notifikasi belum diaktifkan di server. Pengumuman tetap tampil di sini.";
+    status = "Notifikasi belum diaktifkan di server. Pengumuman tetap tampil di aplikasi ini.";
   } else if (availability === "ios-needs-install") {
     status = (
       <>
@@ -880,10 +909,12 @@ function DeviceNotificationCard({
     status = (
       <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
         <CircleCheck className="size-4 text-success" aria-hidden="true" />
-        Notifikasi aktif di perangkat ini.
+        {prominent
+          ? "Notifikasi aktif. Perangkat ini akan diberi tahu saat kalkulator siap."
+          : "Notifikasi aktif di perangkat ini."}
       </span>
     );
-    action = (
+    action = prominent ? null : (
       <Button type="button" variant="outline" size="sm" onClick={onDisable} disabled={busy}>
         {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <BellOff aria-hidden="true" />}
         Matikan
@@ -893,14 +924,16 @@ function DeviceNotificationCard({
     status =
       "Notifikasi diblokir untuk aplikasi ini. Izinkan notifikasi di pengaturan peramban atau perangkat, lalu coba lagi.";
     action = (
-      <Button type="button" size="sm" onClick={onEnable} disabled={busy}>
+      <Button type="button" size={buttonSize} onClick={onEnable} disabled={busy}>
         Coba lagi
       </Button>
     );
   } else {
-    status = "Terima pengumuman perubahan langsung di perangkat ini, walau aplikasi tertutup.";
+    status = prominent
+      ? "Aktifkan notifikasi agar perangkat ini langsung mendapat pemberitahuan saat kalkulator siap digunakan, walau aplikasi tertutup."
+      : "Terima pengumuman perubahan langsung di perangkat ini, walau aplikasi tertutup.";
     action = (
-      <Button type="button" size="sm" onClick={onEnable} disabled={busy}>
+      <Button type="button" size={buttonSize} onClick={onEnable} disabled={busy}>
         {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Bell aria-hidden="true" />}
         Aktifkan notifikasi
       </Button>
@@ -910,17 +943,26 @@ function DeviceNotificationCard({
   return (
     <section
       aria-label="Notifikasi perangkat ini"
-      className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+      className={cn(
+        "flex flex-col gap-3 rounded-xl border bg-muted/30",
+        prominent
+          ? "w-full items-center gap-4 p-5"
+          : "p-3.5 sm:flex-row sm:items-center sm:justify-between",
+      )}
     >
       <div className="min-w-0 text-[13px] leading-relaxed text-muted-foreground">
-        <p>{status}</p>
+        <p role="status">{status}</p>
         {message && (
           <p role="alert" className="mt-1.5 font-medium text-destructive">
             {message}
           </p>
         )}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && (
+        <div className={cn("shrink-0", prominent && "w-full sm:w-auto [&>button]:w-full")}>
+          {action}
+        </div>
+      )}
     </section>
   );
 }

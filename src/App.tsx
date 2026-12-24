@@ -5,7 +5,9 @@ import { AuthProvider } from "@/auth/auth-provider";
 import { UserManagementPage } from "@/components/admin/user-management-page";
 import { AppHeader, type AppView } from "@/components/app-header";
 import { AppGate } from "@/components/auth/app-gate";
+import { MaintenancePanel } from "@/components/maintenance-panel";
 import { MobileResultBar } from "@/components/mobile-result-bar";
+import { NotificationCenterProvider } from "@/components/notification-center";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { PwaUpdateNotice } from "@/components/pwa-update-notice";
 import { ResultEmpty } from "@/components/result-empty";
@@ -20,6 +22,8 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useMaintenance } from "@/hooks/use-maintenance";
+import type { MaintenanceInfo } from "@/lib/maintenance";
 import type { TaxCalculationResult } from "@/types/tax";
 
 /**
@@ -47,10 +51,21 @@ export default function App() {
 /** Remount saat user berganti agar hasil dan input kalkulator tidak terbawa. */
 function AuthenticatedAppKeyed() {
   const user = useAuthenticatedUser();
-  return <AuthenticatedApp key={user.id} />;
+  const { hasPermission } = useAuth();
+  const maintenance = useMaintenance();
+  return (
+    // Panel maintenance punya tombol notifikasi sendiri, jadi ajakan di modal
+    // Info Terbaru tidak ditampilkan dua kali.
+    <NotificationCenterProvider
+      key={user.id}
+      suppressPrompt={maintenance !== null && hasPermission("calculator")}
+    >
+      <AuthenticatedApp maintenance={maintenance} />
+    </NotificationCenterProvider>
+  );
 }
 
-function AuthenticatedApp() {
+function AuthenticatedApp({ maintenance }: { maintenance: MaintenanceInfo | null }) {
   const user = useAuthenticatedUser();
   const { hasPermission } = useAuth();
   const [result, setResult] = useState<TaxCalculationResult | null>(null);
@@ -61,7 +76,8 @@ function AuthenticatedApp() {
   // Halaman Kelola User hanya untuk Admin; peran lain selalu ke Kalkulator.
   const view: AppView = isAdmin ? requestedView : "calculator";
   const canUseCalculator = hasPermission("calculator");
-  const showResult = view === "calculator" && canUseCalculator && result;
+  const showResult =
+    view === "calculator" && canUseCalculator && !maintenance && result;
 
   return (
     <div className="app-background min-h-screen overflow-x-hidden pb-0!">
@@ -97,6 +113,10 @@ function AuthenticatedApp() {
         {view === "admin" ? (
           <main>
             <UserManagementPage />
+          </main>
+        ) : canUseCalculator && maintenance ? (
+          <main>
+            <MaintenancePanel info={maintenance} isAdmin={isAdmin} />
           </main>
         ) : canUseCalculator ? (
           <main className={CALCULATOR_GRID_CLASS}>

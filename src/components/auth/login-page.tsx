@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useLockDocumentScroll } from "@/hooks/use-lock-document-scroll"
+import { useMaintenance } from "@/hooks/use-maintenance"
 import { isApiError } from "@/lib/http"
 import { PERGUB_TERBARU } from "@/lib/pergub"
 import { cn } from "@/lib/utils"
@@ -96,6 +97,7 @@ export function LoginPage() {
   }
 
   const notice = error ? null : sessionNotice
+  const maintenance = useMaintenance()
 
   return (
     // Pita navy di sepertiga atas (latar) + kartu putih mengambang; tetap
@@ -255,7 +257,11 @@ export function LoginPage() {
           tombol instal tetap tersedia di header setelah login. */}
       <footer className="relative flex shrink-0 flex-col items-center gap-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-center text-xs text-muted-foreground short:hidden">
         <PwaInstallLink className="text-sm" />
-        <span>{PERGUB_TERBARU.label}</span>
+        <span>
+          {maintenance
+            ? `Sedang maintenance: penyesuaian Pergub tahun ${maintenance.tahun}`
+            : PERGUB_TERBARU.label}
+        </span>
       </footer>
     </div>
   )

@@ -12,6 +12,7 @@
     "dev:api": "vite build && wrangler pages dev dist --port 8788",
     "seed": "tsx scripts/seed-d1.ts",
     "test:tax": "tsx tests/tax-calculator.regression.ts",
+    "test:maintenance": "tsx tests/maintenance.test.ts",
     "test:fees": "tsx tests/biaya-layanan-input.test.ts",
     "test:gempa": "tsx tests/gempa-eligibility.test.ts",
     "test:typography": "tsx tests/typography.test.ts",

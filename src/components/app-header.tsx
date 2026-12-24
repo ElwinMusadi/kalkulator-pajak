@@ -2,10 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Calculator, Loader2, LogOut, Users } from "lucide-react";
 import { useAuthenticatedUser, useAuth } from "@/auth/auth-context";
-import {
-  NotificationBellButton,
-  NotificationCenterProvider,
-} from "@/components/notification-center";
+import { NotificationBellButton } from "@/components/notification-center";
 import { PwaInstallButton } from "@/components/pwa-install-prompt";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +11,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { VehicleDataSourceSettings } from "@/components/vehicle-data-source-settings";
+import { useMaintenance } from "@/hooks/use-maintenance";
 import { isApiError } from "@/lib/http";
 import { PERGUB_TERBARU } from "@/lib/pergub";
 import { disablePush } from "@/lib/push";
@@ -38,6 +36,12 @@ export function AppHeader({ view, onViewChange, onError }: AppHeaderProps) {
   const { logout } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const isAdmin = user.role === "admin";
+  const maintenance = useMaintenance();
+  const showDataSource = view === "calculator" && !maintenance;
+  // Selama maintenance tidak ada Pergub yang berlaku untuk disebut.
+  const tagline = maintenance
+    ? "Penetapan PKB, Opsen, SWDKLLJ, dan PNBP"
+    : `Penetapan PKB, Opsen, SWDKLLJ, dan PNBP sesuai ${PERGUB_TERBARU.label}`;
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -60,7 +64,6 @@ export function AppHeader({ view, onViewChange, onError }: AppHeaderProps) {
   const initial = user.name.trim().charAt(0) || user.username.charAt(0);
 
   return (
-    <NotificationCenterProvider>
     <header className="brand-band relative">
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 pb-14 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8">
         {/* Baris 1: identitas + (desktop) aksi */}
@@ -81,8 +84,7 @@ export function AppHeader({ view, onViewChange, onError }: AppHeaderProps) {
                 Kalkulator Pajak Kendaraan
               </h1>
               <p className="mt-1 hidden text-sm leading-snug text-white/70 sm:block">
-                Penetapan PKB, Opsen, SWDKLLJ, dan PNBP sesuai{" "}
-                {PERGUB_TERBARU.label}
+                {tagline}
               </p>
             </div>
           </div>
@@ -91,7 +93,7 @@ export function AppHeader({ view, onViewChange, onError }: AppHeaderProps) {
           <div className="hidden shrink-0 items-center gap-2 md:flex">
             <PwaInstallButton />
             <NotificationBellButton />
-            {view === "calculator" && <VehicleDataSourceSettings />}
+            {showDataSource && <VehicleDataSourceSettings />}
             <span
               aria-hidden="true"
               className="mx-1 h-6 w-px bg-white/15"
@@ -109,7 +111,7 @@ export function AppHeader({ view, onViewChange, onError }: AppHeaderProps) {
 
         {/* Subjudul mobile (satu baris, kecil) */}
         <p className="-mt-1 text-xs leading-snug text-white/70 sm:hidden">
-          Penetapan PKB, Opsen, SWDKLLJ, dan PNBP sesuai {PERGUB_TERBARU.label}
+          {tagline}
         </p>
 
         {/* Baris 2 mobile: akun + aksi ikon */}
@@ -123,7 +125,7 @@ export function AppHeader({ view, onViewChange, onError }: AppHeaderProps) {
           <div className="flex shrink-0 items-center gap-1.5">
             <PwaInstallButton />
             <NotificationBellButton />
-            {view === "calculator" && <VehicleDataSourceSettings compact />}
+            {showDataSource && <VehicleDataSourceSettings compact />}
             {isAdmin && (
               <LogoutButton
                 loading={loggingOut}
@@ -158,7 +160,6 @@ export function AppHeader({ view, onViewChange, onError }: AppHeaderProps) {
       </div>
       <div className="gold-rule absolute inset-x-0 bottom-0" aria-hidden="true" />
     </header>
-    </NotificationCenterProvider>
   );
 }
 
