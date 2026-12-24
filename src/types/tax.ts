@@ -39,8 +39,8 @@ export const BOBOT_MAP: Record<JenisKendaraan, number> = {
  * Warna plat (TNKB) yang menentukan tarif PKB.
  * - putih / hitam: kendaraan pribadi/badan — tarif 1,5% (sebelum 5 Jan 2025) / 1,2%.
  * - merah: kendaraan dinas pemerintah — tarif 0,5% untuk semua periode.
- * - kuning: angkutan umum — dihitung dengan tarif umum (sama dengan putih/hitam)
- *   dan golongan SWDKLLJ non-angkutan umum, sehingga totalnya hanya KISARAN.
+ * - kuning: angkutan umum — tarif 0,5% untuk semua periode, tetapi SWDKLLJ
+ *   memakai golongan non-angkutan umum, sehingga totalnya hanya KISARAN.
  *   Biaya pasti melalui Penetapan Jasa Raharja di Loket SAMSAT; form
  *   menampilkan modal pemberitahuan (yellow-plate-notice.tsx).
  */
@@ -60,6 +60,9 @@ export const DEFAULT_WARNA_PLAT: WarnaPlat = "putih"
 
 /** Tarif PKB plat merah (kendaraan dinas), berlaku untuk seluruh periode. */
 export const TARIF_PKB_PLAT_MERAH = 0.005
+
+/** Tarif PKB plat kuning (angkutan umum), berlaku untuk seluruh periode. */
+export const TARIF_PKB_PLAT_KUNING = 0.005
 
 export function isWarnaPlat(value: unknown): value is WarnaPlat {
   return typeof value === "string" && (WARNA_PLAT_OPTIONS as readonly string[]).includes(value)

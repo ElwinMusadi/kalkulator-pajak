@@ -33,8 +33,8 @@ export function ResultSummary({ result, compact = false }: ResultSummaryProps) {
   const swdkllj =
     result.swdklljBerjalan + result.swdklljTunggakan + result.dendaSwdkllj;
   const pnbp = result.biayaStnk + result.biayaTnkb;
-  // Informasi tarif hanya ditampilkan untuk plat merah (tarif khusus 0,5%);
-  // plat putih/hitam memakai tarif umum sehingga tidak perlu ditandai.
+  // Informasi tarif hanya ditampilkan untuk plat merah dan kuning (tarif khusus
+  // 0,5%); plat putih/hitam memakai tarif umum sehingga tidak perlu ditandai.
   const isPlatMerah = result.warnaPlat === "merah";
   // Plat kuning: total hanya kisaran sampai ada Penetapan Jasa Raharja di loket.
   const isPlatKuning = result.warnaPlat === "kuning";
@@ -71,7 +71,7 @@ export function ResultSummary({ result, compact = false }: ResultSummaryProps) {
     const text = [
       "RINGKASAN PENETAPAN PAJAK KENDARAAN",
       `Dasar: ${pergub.label}`,
-      isPlatMerah
+      isPlatMerah || isPlatKuning
         ? `Plat ${WARNA_PLAT_LABEL[result.warnaPlat]} · Tarif PKB ${tarifLabel}`
         : null,
       `PKB: ${formatRupiah(pokokPkb)}`,
@@ -190,7 +190,9 @@ export function ResultSummary({ result, compact = false }: ResultSummaryProps) {
             <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-xs font-medium text-white">
               <PlateColorSwatch warna={result.warnaPlat} />
               <span className="min-w-0 truncate">
-                Kisaran · Plat {WARNA_PLAT_LABEL[result.warnaPlat]}
+                Kisaran · PKB{" "}
+                <span className="numeric font-semibold">{tarifLabel}</span> ·
+                Plat {WARNA_PLAT_LABEL[result.warnaPlat]}
               </span>
             </span>
           )}

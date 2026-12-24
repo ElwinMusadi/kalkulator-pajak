@@ -5,8 +5,8 @@ Dokumen ini berisi rangkuman teknis aplikasi. Pembaruan Desember, November, dan 
 ## Plat kuning dan pelat Nomor Polisi — Desember 2026
 
 - **Plat kuning (angkutan umum)** kini nilai resmi `WarnaPlat` (`"kuning"`): dikenali dari Data Potensi/Senacode (`normalizeWarnaPlat`), dapat dipilih manual, dan pelat Nomor Polisi tampil kuning. HIJAU/BIRU tetap tidak didukung (→ null → default putih). Kolom D1 `warna_plat` (CHECK migrasi 0002) tidak menerima kuning; `scripts/seed-d1.ts` menulis NULL.
-- **Hitungan plat kuning hanya kisaran**: PKB memakai tarif umum (sama dengan putih/hitam) dan SWDKLLJ memakai golongan non-angkutan umum. Biaya pasti melalui Penetapan Jasa Raharja (JR) di Loket SAMSAT. Contoh respons Senacode memuat `pkb_umum` = 0,5% NJKB; tarif itu **belum** dipakai kalkulator.
-- **Modal** `src/components/yellow-plate-notice.tsx` dibuka oleh `publishResult` di `tax-calculator-form.tsx`: sekali per Nopol untuk hasil otomatis (lookup/hitung ulang), dan setiap kali tombol Hitung Penetapan ditekan. Hasil diberi label "Kisaran · Plat Kuning", juga pada teks salinan ringkasan.
+- **Hitungan plat kuning hanya kisaran**: PKB memakai tarif **0,5% untuk semua periode** (`TARIF_PKB_PLAT_KUNING`, keputusan pemilik 24 Des 2026; cocok dengan `pkb_umum` pada contoh respons Senacode), sedangkan SWDKLLJ memakai golongan non-angkutan umum. Biaya pasti melalui Penetapan Jasa Raharja (JR) di Loket SAMSAT.
+- **Modal** `src/components/yellow-plate-notice.tsx` dibuka oleh `publishResult` di `tax-calculator-form.tsx`: sekali per Nopol untuk hasil otomatis (lookup/hitung ulang), dan setiap kali tombol Hitung Penetapan ditekan. Hasil diberi label "Kisaran · PKB 0,5% · Plat Kuning"; teks salinan ringkasan memuat tarif dan keterangan kisaran.
 - **Pelat Nomor Polisi**: teks Nopol dan jatuh tempo diperbesar; strip jatuh tempo tepat di tengah antara garis pemisah dan bingkai dalam (`.tnkb-strip`: `margin-bottom` + `text-box`). Tombol hapus (kanan) mengosongkan Nopol beserta data kendaraan lalu mengembalikan fokus; ikon status lookup pindah ke kiri.
 
 ## Sumber cadangan API Senacode — Desember 2026

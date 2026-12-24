@@ -331,10 +331,6 @@ const dh3088wk: TaxCalculatorInput = {
   assert.equal(tanpa.tarifPkbBerjalan, 0.012)
   assert.deepEqual(putih, tanpa, "Plat putih = default")
   assert.deepEqual({ ...hitam, warnaPlat: "putih" }, tanpa, "Plat hitam = plat putih")
-  // Plat kuning: kisaran memakai tarif umum; warnaPlat "kuning" memicu modal di form.
-  const kuning = calculateTax({ ...dh3088wk, warnaPlat: "kuning" })
-  assert.equal(kuning.warnaPlat, "kuning")
-  assert.deepEqual({ ...kuning, warnaPlat: "putih" }, tanpa, "Plat kuning = tarif umum")
   pass("Warna plat – default putih; plat hitam identik dengan plat putih")
 }
 
@@ -379,6 +375,43 @@ const dh3088wk: TaxCalculatorInput = {
   assert.ok(Math.abs(r.pkbBerjalan - pkbPenuh) < 1e-6, "PKB berjalan 0,5% × DP 100%")
   assert.equal(r.dendaPkb, 0, "Denda PKB tetap dihapus")
   pass("Plat merah tunggakan – 0,5% semua periode, diskon tunggakan & hapus denda berlaku")
+}
+
+// Plat kuning (angkutan umum): 0,5% untuk semua periode, sama dengan plat merah.
+{
+  // Contoh BPAD DH2565LB: NJKB 12.600.000 → pkb_umum Rp63.000, pkb_biasa Rp151.200.
+  // Diperiksa pada tunggakan (DP 100%) agar tanpa pengurang DP dan diskon bayar awal.
+  const contoh: TaxCalculatorInput = {
+    ...dh3088wk,
+    njkb: 12_600_000,
+    jatuhTempoPajak: new Date("2025-06-04T00:00:00"),
+    jatuhTempoStnk: new Date("2028-06-04T00:00:00"),
+    tanggalBayar: new Date("2026-12-24T00:00:00"),
+  }
+  const umum = calculateTax({ ...contoh, warnaPlat: "kuning" })
+  assert.equal(umum.warnaPlat, "kuning", "warnaPlat kuning memicu modal kisaran di form")
+  assert.equal(umum.tarifPkbBerjalan, 0.005, "Kuning - tarif 0,5%")
+  assert.ok(Math.abs(umum.pkbBerjalan - 63_000) < 1e-6, "Kuning = pkb_umum BPAD")
+  assert.ok(Math.abs(umum.opsenBerjalan - 63_000 * 0.66) < 1e-6, "Kuning - Opsen 66%")
+  const biasa = calculateTax({ ...contoh, warnaPlat: "putih" })
+  assert.ok(Math.abs(biasa.pkbBerjalan - 151_200) < 1e-6, "Putih = pkb_biasa BPAD")
+  assert.equal(umum.swdklljBerjalan, biasa.swdklljBerjalan, "SWDKLLJ kuning = golongan non-angkutan umum")
+
+  // Tunggakan pra & pasca 5 Jan 2025 (Pergub 54): identik dengan plat merah.
+  const tunggak: TaxCalculatorInput = {
+    ...dh3088wk,
+    jatuhTempoPajak: new Date("2023-11-29T00:00:00"),
+    jatuhTempoStnk: new Date("2023-11-29T00:00:00"),
+    tanggalBayar: new Date("2026-10-15T00:00:00"),
+  }
+  const kuning = calculateTax({ ...tunggak, warnaPlat: "kuning" })
+  assert.ok(Math.abs(kuning.pkbTunggakanPra2025 - 2 * 12_100_000 * 0.005 * 0.5) < 1e-6, "Kuning tunggak pra 0,5%")
+  assert.deepEqual(
+    { ...kuning, warnaPlat: "merah" },
+    calculateTax({ ...tunggak, warnaPlat: "merah" }),
+    "Plat kuning = tarif plat merah",
+  )
+  pass("Plat kuning – 0,5% semua periode, cocok dengan pkb_umum BPAD, SWDKLLJ tetap")
 }
 
 // Periode berjalan sebelum 5 Jan 2025 (bayar 2024): putih 1,5% tanpa Opsen,

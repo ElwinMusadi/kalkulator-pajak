@@ -75,6 +75,7 @@ import {
   BIAYA_LAYANAN_LABEL,
   BOBOT_MAP,
   DEFAULT_WARNA_PLAT,
+  TARIF_PKB_PLAT_KUNING,
   TARIF_PKB_PLAT_MERAH,
   WARNA_PLAT_LABEL,
   isWarnaPlat,
@@ -1124,8 +1125,12 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
                         aria-hidden="true"
                       />
                       <span>
-                        Angkutan umum: total bersifat kisaran. Biaya pasti melalui
-                        Penetapan Jasa Raharja di Loket SAMSAT.
+                        Angkutan umum: tarif PKB{" "}
+                        <span className="numeric">
+                          {formatPersen(TARIF_PKB_PLAT_KUNING)}
+                        </span>{" "}
+                        untuk semua periode. Total bersifat kisaran; biaya pasti
+                        melalui Penetapan Jasa Raharja di Loket SAMSAT.
                       </span>
                     </p>
                   )}
