@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Tentang Kalkulator Pajak Kendaraan NTT</title>
+    <meta
+      name="description"
+      content="Aplikasi untuk petugas menghitung PKB, opsen, SWDKLLJ, dan PNBP kendaraan di Nusa Tenggara Timur. Langganan Rp25.000 per bulan."
+    />
+    <meta name="theme-color" content="#0a4743" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Kalkulator Pajak Kendaraan NTT" />
+    <meta
+      property="og:description"
+      content="Ketik nomor polisi, rincian pajak kendaraannya langsung tersusun."
+    />
+    <meta property="og:image" content="https://kalkulator.uptdpenda-kupang.web.id/icons/pwa-512x512.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180x180.png" />
+    <link rel="stylesheet" href="/src/index.css" />
+  </head>
+  <!--
+    Halaman publik di /info: statis, tanpa login dan tanpa JavaScript. Dipakai
+    juga sebagai alamat website untuk verifikasi merchant Midtrans. Harga di sini
+    dijaga sama dengan BILLING_AMOUNT oleh tests/billing-period.test.ts.
+  -->
+  <body>
+    <header class="brand-band">
+      <div class="mx-auto max-w-5xl px-5 sm:px-8">
+        <div class="flex items-center justify-between gap-4 py-5">
+          <div class="flex min-w-0 items-center gap-3">
+            <img
+              src="/logo-ntt.png"
+              alt="Lambang Provinsi Nusa Tenggara Timur"
+              width="61"
+              height="64"
+              class="h-11 w-auto shrink-0"
+            />
+            <p class="min-w-0 leading-tight">
+              <span class="block text-[15px] font-bold sm:text-base">Kalkulator Pajak Kendaraan</span>
+              <span class="mt-0.5 block text-[13px] text-white/75">UPTD Pendapatan Daerah Kota Kupang</span>
+            </p>
+          </div>
+          <a
+            href="/"
+            class="inline-flex h-10 shrink-0 items-center rounded-md border border-white/40! px-4 text-sm font-semibold transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            Masuk
+          </a>
+        </div>
+
+        <div class="grid gap-x-14 pt-8 sm:pt-12 lg:grid-cols-[1.15fr_1fr] lg:pt-16">
+          <div class="pb-10 lg:pb-24">
+            <h1 class="max-w-[17ch] text-balance text-[clamp(2.125rem,7.5vw,3.25rem)] font-extrabold leading-[1.08] tracking-tight">
+              Ketik nomor polisi, rincian pajaknya langsung tersusun
+            </h1>
+            <p class="mt-5 max-w-[34rem] text-pretty text-[17px] leading-relaxed text-white/85">
+              Kalkulator Pajak Kendaraan membantu petugas BPAD dan UPTD Pendapatan Daerah di Nusa
+              Tenggara Timur menghitung pajak kendaraan bermotor. Tarif dan keringanannya mengikuti
+              Peraturan Gubernur NTT yang berlaku.
+            </p>
+            <p class="mt-4 max-w-[34rem] text-pretty text-[17px] leading-relaxed text-white/85">
+              Data kendaraan terisi otomatis dari nomor polisi atau diisi sendiri. Aplikasi berjalan
+              di browser dan bisa dipasang di HP maupun komputer.
+            </p>
+          </div>
+
+          <!-- Pelat nomor dan slip komponen; menembus tepi bawah band. -->
+          <div class="mx-auto w-full max-w-md lg:max-w-none">
+            <div class="tnkb-plate relative z-10 mx-4 sm:mx-6" data-plate="putih">
+              <p
+                class="flex h-[4.75rem] items-center justify-center text-[2.125rem] font-bold leading-none sm:text-[2.5rem]"
+                style="font-family: var(--font-plate)"
+              >
+                DH 1234 AB
+              </p>
+              <p class="tnkb-strip flex h-9 items-center justify-center text-[13px] font-medium">
+                <span>Contoh nomor polisi</span>
+              </p>
+            </div>
+            <div class="-mb-16 -mt-7 rounded-xl bg-card pb-2 pt-12 text-foreground shadow-float">
+              <h2 class="px-6 text-[15px] font-bold">Yang dihitung</h2>
+              <dl class="mt-1 divide-y px-6">
+                <div class="py-3">
+                  <dt class="text-[15px] font-semibold">PKB</dt>
+                  <dd class="text-sm text-muted-foreground">Pajak Kendaraan Bermotor, tahun berjalan dan tunggakan</dd>
+                </div>
+                <div class="py-3">
+                  <dt class="text-[15px] font-semibold">Opsen PKB</dt>
+                  <dd class="text-sm text-muted-foreground">Bagian pajak untuk kabupaten atau kota</dd>
+                </div>
+                <div class="py-3">
+                  <dt class="text-[15px] font-semibold">SWDKLLJ</dt>
+                  <dd class="text-sm text-muted-foreground">Sumbangan wajib Jasa Raharja sesuai golongan kendaraan</dd>
+                </div>
+                <div class="py-3">
+                  <dt class="text-[15px] font-semibold">STNK dan TNKB</dt>
+                  <dd class="text-sm text-muted-foreground">PNBP penerbitan surat dan pelat nomor</dd>
+                </div>
+                <div class="py-3">
+                  <dt class="text-[15px] font-semibold">BBN dan mutasi</dt>
+                  <dd class="text-sm text-muted-foreground">Biaya layanan bila ada balik nama atau pindah daerah</dd>
+                </div>
+              </dl>
+              <p class="mx-2 mt-1 rounded-lg bg-navy-50 px-4 py-3 text-[15px] font-semibold text-navy-800">
+                Dijumlahkan menjadi satu total yang siap disampaikan ke wajib pajak
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-5xl px-5 pb-16 pt-32 sm:px-8 lg:pt-36">
+      <section aria-labelledby="biaya" class="grid gap-x-14 gap-y-8 lg:grid-cols-[1.15fr_1fr]">
+        <div>
+          <h2 id="biaya" class="text-balance text-[clamp(1.75rem,5.5vw,2.5rem)] font-extrabold leading-[1.12] tracking-tight">
+            Langganan <span class="monetary whitespace-nowrap">Rp25.000</span> per bulan untuk setiap akun
+          </h2>
+          <p class="mt-4 max-w-[34rem] text-pretty text-[17px] leading-relaxed text-muted-foreground">
+            Biaya ini membayar server dan domain, pemeliharaan, serta pembaruan tarif dan fitur.
+            Langganan berlaku untuk akun petugas yang ditetapkan oleh Admin.
+          </p>
+          <p class="mt-6 max-w-[34rem] border-l-[3px] border-gold-500! pl-4 text-pretty text-[15px] leading-relaxed text-foreground">
+            Biaya langganan adalah biaya layanan aplikasi, bukan pajak kendaraan atau biaya resmi
+            SAMSAT.
+          </p>
+        </div>
+        <dl class="divide-y border-y text-[15px] leading-relaxed">
+          <div class="py-4">
+            <dt class="font-semibold">Masa aktif</dt>
+            <dd class="text-muted-foreground">
+              Satu bulan penuh sejak hari Anda membayar. Bila dibayar sebelum masa aktif habis, bulan
+              berikutnya disambung dari tanggal berakhirnya.
+            </dd>
+          </div>
+          <div class="py-4">
+            <dt class="font-semibold">Cara bayar</dt>
+            <dd class="text-muted-foreground">
+              QRIS, dari aplikasi bank atau dompet digital. Pembayaran diproses oleh Midtrans.
+            </dd>
+          </div>
+          <div class="py-4">
+            <dt class="font-semibold">Perpanjangan</dt>
+            <dd class="text-muted-foreground">
+              Tidak ada penarikan otomatis. Aplikasi mengingatkan Anda 4 hari sebelum masa aktif
+              habis, dan bulan yang tidak dibayar tidak menjadi utang.
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="cara" class="mt-20">
+        <h2 id="cara" class="text-2xl font-bold leading-tight tracking-tight">Cara berlangganan</h2>
+        <ol class="mt-6 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+          <li class="border-t-2 border-navy-800! pt-4">
+            <p class="font-semibold"><span class="numeric">1.</span> Terima akun</p>
+            <p class="mt-1 text-[15px] leading-relaxed text-muted-foreground">
+              Admin membuatkan akun petugas dan menetapkan langganannya.
+            </p>
+          </li>
+          <li class="border-t-2 border-navy-800! pt-4">
+            <p class="font-semibold"><span class="numeric">2.</span> Buat kode QRIS</p>
+            <p class="mt-1 text-[15px] leading-relaxed text-muted-foreground">
+              Masuk ke aplikasi, lalu tekan Bayar dengan QRIS.
+            </p>
+          </li>
+          <li class="border-t-2 border-navy-800! pt-4">
+            <p class="font-semibold"><span class="numeric">3.</span> Pindai dan bayar</p>
+            <p class="mt-1 text-[15px] leading-relaxed text-muted-foreground">
+              Nominalnya sudah terisi. Dari HP yang sama, simpan gambar QR lalu pilih dari galeri.
+            </p>
+          </li>
+          <li class="border-t-2 border-navy-800! pt-4">
+            <p class="font-semibold"><span class="numeric">4.</span> Langsung dipakai</p>
+            <p class="mt-1 text-[15px] leading-relaxed text-muted-foreground">
+              Aplikasi terbuka sendiri setelah pembayaran diterima.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="ketentuan" class="mt-20 grid gap-x-14 gap-y-6 lg:grid-cols-[1fr_2fr]">
+        <h2 id="ketentuan" class="text-2xl font-bold leading-tight tracking-tight">Ketentuan</h2>
+        <dl class="flex max-w-[40rem] flex-col gap-6 text-[15px] leading-relaxed">
+          <div>
+            <dt class="font-semibold">Berhenti berlangganan</dt>
+            <dd class="mt-1 text-muted-foreground">
+              Cukup tidak membayar masa aktif berikutnya. Aplikasi tetap bisa dipakai sampai masa
+              aktif yang sudah dibayar berakhir.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Pembayaran ganda</dt>
+            <dd class="mt-1 text-muted-foreground">
+              Setiap pembayaran yang masuk menambah satu bulan masa aktif, termasuk bila Anda tidak
+              sengaja membayar dua kali.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Pembayaran belum terbaca</dt>
+            <dd class="mt-1 text-muted-foreground">
+              Bila saldo sudah terpotong tetapi aplikasi belum terbuka, tekan Saya sudah bayar. Bila
+              masih terkunci, hubungi kontak di bawah.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Data pembayaran</dt>
+            <dd class="mt-1 text-muted-foreground">
+              Aplikasi hanya mengirim nomor pesanan, nominal, dan nama layanan ke Midtrans. Nama dan
+              username Anda tidak ikut dikirim.
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="kontak" class="mt-20 grid gap-x-14 gap-y-6 lg:grid-cols-[1fr_2fr]">
+        <h2 id="kontak" class="text-2xl font-bold leading-tight tracking-tight">Kontak</h2>
+        <div class="max-w-[40rem] text-[15px] leading-relaxed">
+          <p class="text-muted-foreground">
+            Untuk pertanyaan tentang akun atau pembayaran, tulis ke pengelola aplikasi, Elwin Musadi
+            Bessiesura.
+          </p>
+          <p class="mt-3">
+            <a
+              href="mailto:elwinmusadi@gmail.com"
+              class="break-all rounded-sm text-lg font-semibold text-primary underline decoration-primary/35 underline-offset-4 hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+              >elwinmusadi@gmail.com</a
+            >
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t">
+      <p class="mx-auto max-w-5xl px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-sm text-muted-foreground sm:px-8">
+        © 2026 Elwin Musadi Bessiesura, UPT Pendapatan Daerah Wilayah Kota Kupang
+      </p>
+    </footer>
+  </body>
+</html>

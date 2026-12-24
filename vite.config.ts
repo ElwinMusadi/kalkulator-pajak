@@ -109,6 +109,12 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rolldownOptions: {
+      // info.html: halaman publik statis di /info (tanpa login).
+      input: { index: "index.html", info: "info.html" },
+    },
+  },
   resolve: {
     alias: {
       "@": new URL("./src", import.meta.url).pathname,

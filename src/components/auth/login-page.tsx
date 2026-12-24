@@ -257,11 +257,20 @@ export function LoginPage() {
           tombol instal tetap tersedia di header setelah login. */}
       <footer className="relative flex shrink-0 flex-col items-center gap-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-center text-xs text-muted-foreground short:hidden">
         <PwaInstallLink className="text-sm" />
-        <span>
-          {maintenance
-            ? `Sedang maintenance: penyesuaian Pergub tahun ${maintenance.tahun}`
-            : PERGUB_TERBARU.label}
-        </span>
+        {/* Sebaris dengan label Pergub agar tidak mengurangi ruang judul di layar pendek. */}
+        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <span>
+            {maintenance
+              ? `Sedang maintenance: penyesuaian Pergub tahun ${maintenance.tahun}`
+              : PERGUB_TERBARU.label}
+          </span>
+          <a
+            href="/info"
+            className="-my-1 rounded-sm py-1 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Tentang aplikasi
+          </a>
+        </p>
       </footer>
     </div>
   )
