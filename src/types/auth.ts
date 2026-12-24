@@ -3,6 +3,8 @@
  * File ini hanya berisi tipe dan konstanta tanpa dependensi runtime.
  */
 
+import type { AdminSubscription, BillingStatus } from "./billing.ts"
+
 export const USER_ROLES = ["admin", "petugas"] as const
 export type UserRole = (typeof USER_ROLES)[number]
 
@@ -57,6 +59,8 @@ export interface AuthUser {
 
 export interface AuthMeResponse {
   user: AuthUser
+  /** Tagihan langganan user; null bila tidak wajib atau belum ditagih. */
+  billing: BillingStatus | null
 }
 
 export interface LoginRequest {
@@ -84,10 +88,14 @@ export interface AdminUserSummary {
   sessions: SessionInfo[]
   createdAt: string
   updatedAt: string
+  /** Hanya pada daftar user, selama langganan aktif di server. */
+  subscription?: AdminSubscription | null
 }
 
 export interface AdminUsersResponse {
   users: AdminUserSummary[]
+  /** False menyembunyikan seluruh pengaturan langganan. */
+  billingEnabled: boolean
 }
 
 export interface AdminUserResponse {
@@ -130,6 +138,10 @@ export type ApiErrorCode =
   | "CSRF_REJECTED"
   | "SERVER_ERROR"
   | "PUSH_NOT_CONFIGURED"
+  | "SUBSCRIPTION_REQUIRED"
+  | "BILLING_NOT_DUE"
+  | "BILLING_UNAVAILABLE"
+  | "ALREADY_PAID"
 
 export interface ApiErrorBody {
   message: string

@@ -7,6 +7,7 @@ import type { AdminUserResponse, AdminUsersResponse } from "../../../../src/type
 import { requireAdmin } from "../../../../server/auth/admin-route.ts"
 import { createUser, listUserSummaries } from "../../../../server/auth/admin-users.ts"
 import { parseCreateUserInput } from "../../../../server/auth/validation.ts"
+import { withSubscriptions } from "../../../../server/billing/service.ts"
 import {
   errorResponse,
   jsonResponse,
@@ -19,7 +20,10 @@ import type { AppFunction } from "../../../../server/types.ts"
 export const onRequestGet: AppFunction = async (ctx) => {
   const admin = requireAdmin(ctx.data.auth)
   if (admin instanceof Response) return admin
-  const payload: AdminUsersResponse = { users: await listUserSummaries(ctx.env.DB) }
+  const payload: AdminUsersResponse = await withSubscriptions(
+    ctx.env,
+    await listUserSummaries(ctx.env.DB),
+  )
   return jsonResponse(payload)
 }
 

@@ -5,6 +5,11 @@ import { AuthProvider } from "@/auth/auth-provider";
 import { UserManagementPage } from "@/components/admin/user-management-page";
 import { AppHeader, type AppView } from "@/components/app-header";
 import { AppGate } from "@/components/auth/app-gate";
+import {
+  PaymentPanel,
+  PaymentReceived,
+  PaymentReminder,
+} from "@/components/billing/payment-panel";
 import { MaintenancePanel } from "@/components/maintenance-panel";
 import { MobileResultBar } from "@/components/mobile-result-bar";
 import { NotificationCenterProvider } from "@/components/notification-center";
@@ -67,7 +72,7 @@ function AuthenticatedAppKeyed() {
 
 function AuthenticatedApp({ maintenance }: { maintenance: MaintenanceInfo | null }) {
   const user = useAuthenticatedUser();
-  const { hasPermission } = useAuth();
+  const { billing, hasPermission } = useAuth();
   const [result, setResult] = useState<TaxCalculationResult | null>(null);
   const [requestedView, setRequestedView] = useState<AppView>("calculator");
   const [headerError, setHeaderError] = useState<string | null>(null);
@@ -76,8 +81,21 @@ function AuthenticatedApp({ maintenance }: { maintenance: MaintenanceInfo | null
   // Halaman Kelola User hanya untuk Admin; peran lain selalu ke Kalkulator.
   const view: AppView = isAdmin ? requestedView : "calculator";
   const canUseCalculator = hasPermission("calculator");
+
+  // Tagihan ditahan selama maintenance: kalkulatornya memang sedang tutup.
+  const billingState = maintenance ? undefined : billing?.state;
+  const locked = billingState === "due";
+  const [seenState, setSeenState] = useState(billingState);
+  const [paidDueOn, setPaidDueOn] = useState<string | null>(null);
+  if (billingState !== seenState) {
+    setSeenState(billingState);
+    const wasBilled = seenState === "due" || seenState === "reminder";
+    setPaidDueOn(wasBilled && billing?.state === "paid" ? billing.dueOn : null);
+    // Form kosong setelah layar bayar, jadi hasil lama ikut dibersihkan.
+    if (locked) setResult(null);
+  }
   const showResult =
-    view === "calculator" && canUseCalculator && !maintenance && result;
+    view === "calculator" && canUseCalculator && !maintenance && !locked && result;
 
   return (
     <div className="app-background min-h-screen overflow-x-hidden pb-0!">
@@ -108,7 +126,17 @@ function AuthenticatedApp({ maintenance }: { maintenance: MaintenanceInfo | null
           </Alert>
         )}
 
-        <PwaInstallPrompt />
+        {/* Layar bayar hanya punya satu tugas; instal tetap ada di header. */}
+        {!locked && <PwaInstallPrompt />}
+
+        {view === "calculator" && canUseCalculator && billing && (
+          <>
+            {billingState === "reminder" && <PaymentReminder billing={billing} />}
+            {paidDueOn && (
+              <PaymentReceived dueOn={paidDueOn} onClose={() => setPaidDueOn(null)} />
+            )}
+          </>
+        )}
 
         {view === "admin" ? (
           <main>
@@ -117,6 +145,10 @@ function AuthenticatedApp({ maintenance }: { maintenance: MaintenanceInfo | null
         ) : canUseCalculator && maintenance ? (
           <main>
             <MaintenancePanel info={maintenance} isAdmin={isAdmin} />
+          </main>
+        ) : canUseCalculator && locked && billing ? (
+          <main>
+            <PaymentPanel billing={billing} />
           </main>
         ) : canUseCalculator ? (
           <main className={CALCULATOR_GRID_CLASS}>

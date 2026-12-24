@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react"
 import type { AuthUser, ModuleKey } from "@/types/auth"
+import type { BillingStatus } from "@/types/billing"
 
 /**
  * - `loading`: memeriksa sesi melalui /api/auth/me.
@@ -12,6 +13,8 @@ export type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "erro
 export interface AuthContextValue {
   status: AuthStatus
   user: AuthUser | null
+  /** Tagihan langganan user; null bila tidak ada yang ditagih. */
+  billing: BillingStatus | null
   /** Pesan yang ditampilkan pada halaman login setelah sesi berakhir. */
   sessionNotice: string | null
   /** Pesan kegagalan bootstrap saat status `error`. */

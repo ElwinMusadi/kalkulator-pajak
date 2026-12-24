@@ -32,6 +32,7 @@
  * 404: { "message": "Data kendaraan tidak ditemukan." }
  * 400: { "message": "Nopol tidak valid." }
  * 401/403: { message, code: "UNAUTHENTICATED" | "FORBIDDEN" }
+ * 402: { message, code: "SUBSCRIPTION_REQUIRED" } — tagihan langganan belum lunas.
  * 403: { message, code: "NJKB_REGION_NOT_ALLOWED" } — nopol di luar wilayah kunci API.
  * 5xx: { message, code? } — code NJKB_* (Data Potensi) atau SENACODE_* (cadangan
  *      gagal setelah Data Potensi tidak menemukan Nopol); lihat VehicleLookupErrorCode.
@@ -43,6 +44,7 @@ import {
   SenacodeVehicleDataSource,
 } from "../../../src/services/vehicle-data/index.ts"
 import { hasModules, VEHICLE_LOOKUP_REQUIRED_MODULES } from "../../../server/auth/permissions.ts"
+import { billingStatus } from "../../../server/billing/service.ts"
 import type { AppFunction, Env } from "../../../server/types.ts"
 
 /*
@@ -124,6 +126,16 @@ export const onRequestGet: AppFunction<"nopol"> = async (ctx) => {
         code: "FORBIDDEN",
       },
       403,
+    )
+  }
+
+  if ((await billingStatus(ctx.env, auth.user))?.state === "due") {
+    return jsonResponse(
+      {
+        message: "Langganan aplikasi belum dibayar. Selesaikan pembayaran untuk melanjutkan.",
+        code: "SUBSCRIPTION_REQUIRED",
+      },
+      402,
     )
   }
 

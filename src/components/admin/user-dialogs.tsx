@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { useMutation } from "@/hooks/use-mutation"
 import { adminApi } from "@/lib/auth-api"
 import { isApiError } from "@/lib/http"
 import {
@@ -37,33 +38,6 @@ const ROLE_OPTIONS: { value: UserRole; label: string; hint: string }[] = [
   { value: "petugas", label: "Petugas", hint: "Akses sesuai modul yang diizinkan, satu perangkat." },
   { value: "admin", label: "Admin", hint: "Seluruh modul dan pengelolaan user." },
 ]
-
-function errorMessage(error: unknown): string {
-  if (isApiError(error)) return error.message
-  return "Terjadi kesalahan tak terduga. Coba lagi."
-}
-
-/** Menjalankan mutasi dengan state submitting/error yang konsisten. */
-function useMutation() {
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function run(action: () => Promise<void>): Promise<boolean> {
-    setSubmitting(true)
-    setError(null)
-    try {
-      await action()
-      return true
-    } catch (err) {
-      // 401 ditangani AuthProvider (kembali ke login); tidak perlu pesan di sini.
-      if (!(isApiError(err) && err.status === 401)) setError(errorMessage(err))
-      setSubmitting(false)
-      return false
-    }
-  }
-
-  return { submitting, error, setError, run }
-}
 
 function validateName(name: string): string | null {
   if (!name.trim()) return "Nama wajib diisi."

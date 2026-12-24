@@ -12,6 +12,7 @@ import { readSessionToken } from "../../../server/auth/cookies.ts"
 import { deviceLabelFromUserAgent } from "../../../server/auth/device.ts"
 import { login } from "../../../server/auth/session.ts"
 import { parseLoginInput } from "../../../server/auth/validation.ts"
+import { billingStatus } from "../../../server/billing/service.ts"
 import { errorResponse, jsonResponse, logEvent, readJsonObject } from "../../../server/http.ts"
 import type { AppFunction } from "../../../server/types.ts"
 
@@ -39,7 +40,10 @@ export const onRequestPost: AppFunction = async (ctx) => {
         userId: result.user.id,
         sessionId: result.sessionId,
       })
-      const payload: AuthMeResponse = { user: result.user }
+      const payload: AuthMeResponse = {
+        user: result.user,
+        billing: await billingStatus(ctx.env, result.user),
+      }
       return jsonResponse(payload, 200, { "Set-Cookie": result.setCookie })
     }
   }

@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import * as authApi from "@/lib/auth-api"
-import { AUTH_UNAUTHENTICATED_EVENT, isAbortError, isApiError } from "@/lib/http"
+import {
+  AUTH_UNAUTHENTICATED_EVENT,
+  PAYMENT_REQUIRED_EVENT,
+  isAbortError,
+  isApiError,
+} from "@/lib/http"
 import type { AuthUser, ModuleKey } from "@/types/auth"
+import type { BillingStatus } from "@/types/billing"
 import { AuthContext, type AuthContextValue, type AuthStatus } from "./auth-context"
 
 const SESSION_ENDED_MESSAGE =
@@ -29,9 +35,21 @@ function sameUser(a: AuthUser | null, b: AuthUser): boolean {
   )
 }
 
+function sameBilling(a: BillingStatus | null, b: BillingStatus | null): boolean {
+  if (a === null || b === null) return a === b
+  return (
+    a.state === b.state &&
+    a.dueOn === b.dueOn &&
+    a.startsOn === b.startsOn &&
+    a.amount === b.amount &&
+    a.sandbox === b.sandbox
+  )
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading")
   const [user, setUserState] = useState<AuthUser | null>(null)
+  const [billing, setBillingState] = useState<BillingStatus | null>(null)
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
 
@@ -40,6 +58,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const setUser = useCallback((next: AuthUser | null) => {
     userRef.current = next
     setUserState(next)
+    if (!next) setBillingState(null)
+  }, [])
+  // Server lama (sebelum fitur langganan) tidak mengirim `billing`.
+  const setBilling = useCallback((next: BillingStatus | null | undefined) => {
+    setBillingState((current) => (sameBilling(current, next ?? null) ? current : (next ?? null)))
   }, [])
 
   // Generasi sesi UI: dinaikkan saat login/logout/sesi berakhir. Hasil
@@ -66,13 +89,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const silent = userRef.current !== null
       const generation = generationRef.current
       return authApi.getMe({ signal, passive }).then(
-        ({ user: me }) => {
+        ({ user: me, billing: nextBilling }) => {
           if (generation !== generationRef.current) return
           // Respons sinkron latar yang tiba setelah logout tidak boleh
           // memulihkan sesi di UI.
           if (silent && !userRef.current) return
           // Hindari render ulang bila user & izin tidak berubah.
           if (!sameUser(userRef.current, me)) setUser(me)
+          setBilling(nextBilling)
           setBootError(null)
           setStatus("authenticated")
         },
@@ -91,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
       )
     },
-    [handleSessionExpired, setUser],
+    [handleSessionExpired, setBilling, setUser],
   )
 
   useEffect(() => {
@@ -148,18 +172,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(AUTH_UNAUTHENTICATED_EVENT, handleSessionExpired)
   }, [handleSessionExpired])
 
+  useEffect(() => {
+    const onPaymentRequired = () => void loadSession()
+    window.addEventListener(PAYMENT_REQUIRED_EVENT, onPaymentRequired)
+    return () => window.removeEventListener(PAYMENT_REQUIRED_EVENT, onPaymentRequired)
+  }, [loadSession])
+
   const login = useCallback(
     async (username: string, password: string) => {
       // Batalkan efek pemeriksaan /me yang masih berjalan sebelum login.
       generationRef.current += 1
-      const { user: me } = await authApi.login({ username, password })
+      const { user: me, billing: nextBilling } = await authApi.login({ username, password })
       generationRef.current += 1
       setUser(me)
+      setBilling(nextBilling)
       setSessionNotice(null)
       setBootError(null)
       setStatus("authenticated")
     },
-    [setUser],
+    [setBilling, setUser],
   )
 
   const logout = useCallback(async () => {
@@ -192,6 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       status,
       user,
+      billing,
       sessionNotice,
       bootError,
       login,
@@ -204,6 +236,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       status,
       user,
+      billing,
       sessionNotice,
       bootError,
       login,

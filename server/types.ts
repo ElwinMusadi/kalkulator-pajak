@@ -35,6 +35,15 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string
   VAPID_PRIVATE_KEY?: string
   VAPID_SUBJECT?: string
+  /**
+   * Langganan bulanan. `SUBSCRIPTION_START_DATE` ('YYYY-MM-DD', tanggal terkunci
+   * paling awal) adalah sakelarnya: kosong = seluruh fitur nonaktif. QRIS dibuat
+   * lewat Midtrans; bila `MIDTRANS_SERVER_KEY` (production) kosong, dipakai
+   * kunci dan server sandbox.
+   */
+  SUBSCRIPTION_START_DATE?: string
+  MIDTRANS_SERVER_KEY?: string
+  MIDTRANS_SERVER_KEY_SANDBOX?: string
 }
 
 export interface AuthSession {

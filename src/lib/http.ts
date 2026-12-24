@@ -21,6 +21,9 @@ export const API_BASE_URL: string = import.meta.env?.DEV
 /** Event global saat server menyatakan sesi tidak ada/berakhir (HTTP 401). */
 export const AUTH_UNAUTHENTICATED_EVENT = "auth:unauthenticated"
 
+/** Event global saat server menolak karena tagihan langganan belum lunas (HTTP 402). */
+export const PAYMENT_REQUIRED_EVENT = "billing:payment-required"
+
 export const NETWORK_ERROR_CODE = "NETWORK_ERROR"
 /** Respons sukses yang bukan objek JSON valid. */
 export const INVALID_RESPONSE_CODE = "INVALID_RESPONSE"
@@ -30,6 +33,7 @@ export const CLIENT_TIMEOUT_CODE = "CLIENT_TIMEOUT"
 const DEFAULT_STATUS_MESSAGES: Record<number, string> = {
   400: "Data yang dikirim tidak valid.",
   401: "Sesi Anda telah berakhir. Silakan login kembali.",
+  402: "Langganan aplikasi belum dibayar.",
   403: "Anda tidak memiliki izin untuk tindakan ini.",
   404: "Data tidak ditemukan.",
   408: "Permintaan melebihi batas waktu. Coba lagi.",
@@ -201,12 +205,22 @@ function discardBody(res: Response): void {
   }
 }
 
-/** Memberi tahu AuthProvider bahwa sesi sudah tidak berlaku. Aman di Node. */
-export function notifyUnauthenticated(): void {
+/** Aman dipanggil di Node (tanpa window). */
+function dispatchGlobal(name: string): void {
   if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") {
     return
   }
-  window.dispatchEvent(new Event(AUTH_UNAUTHENTICATED_EVENT))
+  window.dispatchEvent(new Event(name))
+}
+
+/** Memberi tahu AuthProvider bahwa sesi sudah tidak berlaku. */
+export function notifyUnauthenticated(): void {
+  dispatchGlobal(AUTH_UNAUTHENTICATED_EVENT)
+}
+
+/** Memberi tahu AuthProvider agar memuat ulang status tagihan. */
+export function notifyPaymentRequired(): void {
+  dispatchGlobal(PAYMENT_REQUIRED_EVENT)
 }
 
 export function defaultMessageForStatus(status: number): string {

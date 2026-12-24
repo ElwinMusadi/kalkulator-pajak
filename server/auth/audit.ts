@@ -15,6 +15,8 @@ export type AuditAction =
   | "session.delete_all"
   | "announcement.create"
   | "announcement.delete"
+  | "user.subscription"
+  | "payment.manual"
 
 export interface AuditInput {
   actorUserId: string

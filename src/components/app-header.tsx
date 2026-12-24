@@ -33,11 +33,12 @@ const ROLE_LABEL = { admin: "Admin", petugas: "Petugas" } as const;
  */
 export function AppHeader({ view, onViewChange, onError }: AppHeaderProps) {
   const user = useAuthenticatedUser();
-  const { logout } = useAuth();
+  const { billing, logout } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const isAdmin = user.role === "admin";
   const maintenance = useMaintenance();
-  const showDataSource = view === "calculator" && !maintenance;
+  const showDataSource =
+    view === "calculator" && !maintenance && billing?.state !== "due";
   // Selama maintenance tidak ada Pergub yang berlaku untuk disebut.
   const tagline = maintenance
     ? "Penetapan PKB, Opsen, SWDKLLJ, dan PNBP"

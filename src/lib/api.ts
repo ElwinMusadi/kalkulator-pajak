@@ -13,6 +13,7 @@ import {
   createNetworkError,
   isAbortError,
   isJsonContentType,
+  notifyPaymentRequired,
   notifyUnauthenticated,
   readApiError,
 } from "./http"
@@ -226,6 +227,8 @@ export function createVehicleLookupClient(
             notifyUnauthenticated()
             throw error
           }
+          // 402: tagihan jatuh tempo saat aplikasi terbuka — tampilkan layar bayar.
+          if (res.status === 402) notifyPaymentRequired()
           if (
             error.diagnostics?.edge === true &&
             EDGE_RETRYABLE_STATUSES.has(res.status) &&

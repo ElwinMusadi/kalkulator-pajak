@@ -14,9 +14,11 @@ import {
   Trash,
   UserPlus,
   Users,
+  Wallet,
   X,
 } from "lucide-react"
 import { useAuth, useAuthenticatedUser } from "@/auth/auth-context"
+import { SubscriptionDialog } from "@/components/admin/subscription-dialog"
 import {
   CreateUserDialog,
   DeleteUserDialog,
@@ -39,12 +41,19 @@ import {
 import { Input } from "@/components/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { adminApi } from "@/lib/auth-api"
+import { formatActiveUntil, formatDate } from "@/lib/billing-period"
 import { isAbortError, isApiError } from "@/lib/http"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { MODULE_KEYS, MODULE_LABELS, type AdminUserSummary } from "@/types/auth"
 
-type DialogKind = "edit" | "permissions" | "reset" | "sessions" | "delete"
+type DialogKind =
+  | "edit"
+  | "permissions"
+  | "reset"
+  | "sessions"
+  | "delete"
+  | "subscription"
 
 type DialogState =
   | { kind: "create" }
@@ -71,6 +80,13 @@ interface UserAction {
   icon: ReactNode
   disabledReason?: string
   destructive?: boolean
+}
+
+/** Di desktop, langganan dibuka dari kolomnya sendiri, bukan tombol aksi. */
+const SUBSCRIPTION_ACTION: UserAction = {
+  kind: "subscription",
+  label: "Langganan",
+  icon: <Wallet aria-hidden="true" />,
 }
 
 function getUserActions(user: AdminUserSummary, isSelf: boolean): UserAction[] {
@@ -231,6 +247,33 @@ function PermissionSummary({ user }: { user: AdminUserSummary }) {
   )
 }
 
+const SUBSCRIPTION_LABEL = {
+  upcoming: { label: "Wajib", detail: (dueOn: string) => `mulai ${formatDate(dueOn)}`, tone: "text-foreground" },
+  paid: { label: "Lunas", detail: (dueOn: string) => `s.d. ${formatActiveUntil(dueOn)}`, tone: "text-success" },
+  reminder: { label: "Perlu bayar", detail: (dueOn: string) => `sebelum ${formatDate(dueOn)}`, tone: "text-warning" },
+  due: { label: "Terkunci", detail: (dueOn: string) => `sejak ${formatDate(dueOn)}`, tone: "text-destructive" },
+} as const
+
+function SubscriptionSummary({ user }: { user: AdminUserSummary }) {
+  const { subscription } = user
+  if (!subscription) {
+    return (
+      <span className="text-sm text-muted-foreground">
+        {user.role === "admin" ? "Tidak dikenai" : "Tidak wajib"}
+      </span>
+    )
+  }
+  const { label, detail, tone } = SUBSCRIPTION_LABEL[subscription.state]
+  return (
+    <span className="block text-sm leading-snug">
+      <span className={cn("block font-medium", tone)}>{label}</span>
+      <span className="numeric block text-xs text-muted-foreground">
+        {detail(subscription.dueOn)}
+      </span>
+    </span>
+  )
+}
+
 function SessionSummary({ user }: { user: AdminUserSummary }) {
   const [first, ...rest] = [...user.sessions].sort((a, b) =>
     b.lastSeenAt.localeCompare(a.lastSeenAt),
@@ -302,6 +345,7 @@ export function UserManagementPage() {
   const currentUser = useAuthenticatedUser()
   const { refresh: refreshAuth } = useAuth()
   const [users, setUsers] = useState<AdminUserSummary[]>([])
+  const [billingEnabled, setBillingEnabled] = useState(false)
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" })
   const [refreshing, setRefreshing] = useState(false)
   const [query, setQuery] = useState("")
@@ -317,8 +361,9 @@ export function UserManagementPage() {
 
     return adminApi
       .listUsers(controller.signal)
-      .then(({ users: list }) => {
+      .then(({ users: list, billingEnabled: billing }) => {
         setUsers(list)
+        setBillingEnabled(billing === true)
         setLoadState({ status: "ready" })
       })
       .catch((error: unknown) => {
@@ -582,9 +627,24 @@ export function UserManagementPage() {
                             <PermissionSummary user={user} />
                           </dd>
                         </div>
+                        {billingEnabled && (
+                          <div>
+                            <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                              Langganan
+                            </dt>
+                            <dd className="mt-1">
+                              <SubscriptionSummary user={user} />
+                            </dd>
+                          </div>
+                        )}
                       </dl>
                       <div className="-mx-1 flex flex-wrap gap-1">
-                        {getUserActions(user, isSelf).map((action) => (
+                        {[
+                          ...(billingEnabled && user.role !== "admin"
+                            ? [SUBSCRIPTION_ACTION]
+                            : []),
+                          ...getUserActions(user, isSelf),
+                        ].map((action) => (
                           <ActionButton
                             key={action.kind}
                             action={action}
@@ -605,11 +665,14 @@ export function UserManagementPage() {
                   <caption className="sr-only">Daftar user aplikasi</caption>
                   <thead>
                     <tr className="border-b text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                      <th scope="col" className="w-[24%] px-6 py-3 font-semibold">User</th>
-                      <th scope="col" className="w-[10%] px-3 py-3 font-semibold">Peran</th>
-                      <th scope="col" className="w-[11%] px-3 py-3 font-semibold">Status</th>
-                      <th scope="col" className="w-[23%] px-3 py-3 font-semibold">Sesi perangkat</th>
-                      <th scope="col" className="w-[13%] px-3 py-3 font-semibold">Izin modul</th>
+                      <th scope="col" className={cn("px-6 py-3 font-semibold", billingEnabled ? "w-[19%]" : "w-[24%]")}>User</th>
+                      <th scope="col" className={cn("px-3 py-3 font-semibold", billingEnabled ? "w-[9%]" : "w-[10%]")}>Peran</th>
+                      <th scope="col" className={cn("px-3 py-3 font-semibold", billingEnabled ? "w-[10%]" : "w-[11%]")}>Status</th>
+                      <th scope="col" className={cn("px-3 py-3 font-semibold", billingEnabled ? "w-[18%]" : "w-[23%]")}>Sesi perangkat</th>
+                      <th scope="col" className={cn("px-3 py-3 font-semibold", billingEnabled ? "w-[11%]" : "w-[13%]")}>Izin modul</th>
+                      {billingEnabled && (
+                        <th scope="col" className="w-[14%] px-3 py-3 font-semibold">Langganan</th>
+                      )}
                       <th scope="col" className="w-[19%] px-6 py-3 text-right font-semibold">
                         <span className="sr-only">Aksi</span>
                       </th>
@@ -635,6 +698,22 @@ export function UserManagementPage() {
                           <td className="px-3 py-3.5">
                             <PermissionSummary user={user} />
                           </td>
+                          {billingEnabled && (
+                            <td className="px-3 py-3.5">
+                              {user.role === "admin" ? (
+                                <SubscriptionSummary user={user} />
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openDialog("subscription", user)}
+                                  aria-label={`Atur langganan ${user.username}`}
+                                  className="-ml-2.5 -mt-1.5 rounded-md border bg-card px-2.5 py-1.5 text-left transition-colors hover:border-primary/40 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  <SubscriptionSummary user={user} />
+                                </button>
+                              )}
+                            </td>
+                          )}
                           <td className="px-6 py-2.5">
                             <div className="flex justify-end gap-0.5">
                               {getUserActions(user, isSelf).map((action) => (
@@ -700,5 +779,7 @@ function UserDialog({
       return <RemoveSessionsDialog {...props} />
     case "delete":
       return <DeleteUserDialog {...props} />
+    case "subscription":
+      return <SubscriptionDialog {...props} />
   }
 }

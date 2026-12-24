@@ -6,6 +6,7 @@
  *
  * Urutan: CSRF (method non-safe) → resolusi sesi (kecuali POST /api/auth/login)
  * → route → header keamanan pada SETIAP respons, termasuk error/exception.
+ * Webhook dari server lain melewati CSRF dan sesi; route-nya memeriksa signature.
  */
 
 import { readSessionToken } from "../../server/auth/cookies.ts"
@@ -25,10 +26,11 @@ import type { AppFunction } from "../../server/types.ts"
 const SESSION_CHECK_HEADER = "X-KP-Session-Check"
 
 const PUBLIC_ROUTES = new Set(["POST /api/auth/login"])
+const WEBHOOK_ROUTES = new Set(["POST /api/billing/midtrans/notification"])
 
-function isPublicRoute(request: Request): boolean {
+function routeKey(request: Request): string {
   const pathname = new URL(request.url).pathname.replace(/\/+$/, "")
-  return PUBLIC_ROUTES.has(`${request.method.toUpperCase()} ${pathname}`)
+  return `${request.method.toUpperCase()} ${pathname}`
 }
 
 function isHtmlResponse(response: Response): boolean {
@@ -38,13 +40,18 @@ function isHtmlResponse(response: Response): boolean {
 
 const handle: AppFunction = async (ctx) => {
   const { request } = ctx
+  const route = routeKey(request)
+
+  if (WEBHOOK_ROUTES.has(route)) {
+    return ctx.next()
+  }
 
   if (!isCsrfAllowed(request)) {
     logEvent("warn", "csrf_rejected", { method: request.method })
     return errorResponse(403, "CSRF_REJECTED", "Permintaan ditolak (origin tidak valid).")
   }
 
-  if (isPublicRoute(request)) {
+  if (PUBLIC_ROUTES.has(route)) {
     return ctx.next()
   }
 
