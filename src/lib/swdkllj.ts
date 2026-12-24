@@ -7,7 +7,7 @@
  * 1–3 bulan, 4–6 bulan, 7–9 bulan, dan lebih dari 9 bulan.
  *
  * Hanya golongan yang dapat dihitung kalkulator: kendaraan bukan angkutan
- * umum (plat kuning DU/EU dihitung di loket) dan bukan alat berat (B).
+ * umum (DU/EU ditetapkan di loket; plat kuning hanya kisaran) dan bukan alat berat (B).
  */
 
 import type { GolonganSwdkllj, JenisKendaraan } from "../types/tax"

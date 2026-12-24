@@ -37,8 +37,9 @@ interface NopolLookupStatusProps {
 }
 
 /**
- * Ikon status di tepi kanan plat. Tanpa kelas warna: ikon memakai
- * `currentColor` = warna huruf plat, sehingga kontras di plat putih/hitam/merah.
+ * Ikon status di tepi kiri plat (tepi kanan untuk tombol hapus). Tanpa kelas
+ * warna: ikon memakai `currentColor` = warna huruf plat, sehingga kontras di
+ * semua warna plat.
  */
 export function NopolLookupIndicator({
   status,

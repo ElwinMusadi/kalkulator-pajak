@@ -272,7 +272,7 @@ export function mapApiResponseToVehicleData(
   const jatuhTempoStnk = parseApiDate(registration?.stnk_valid_until)
   const jatuhTempoPajak = parseApiDate(tax?.notice_valid_until)
   // Warna plat tidak pernah menggagalkan lookup: registration.plate_color utama,
-  // fallback vehicle.plate_color; nilai tak dikenal/KUNING → null (frontend default putih).
+  // fallback vehicle.plate_color; nilai tak dikenal → null (frontend default putih).
   const warnaPlat =
     normalizeWarnaPlat(registration?.plate_color) ??
     normalizeWarnaPlat(vehicle?.plate_color)

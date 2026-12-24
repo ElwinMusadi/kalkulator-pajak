@@ -6,6 +6,7 @@ import {
   Calculator,
   CalendarX,
   CircleAlert,
+  CircleX,
   Info,
   Landmark,
   ShieldCheck,
@@ -24,6 +25,7 @@ import {
   NopolLookupMessage,
 } from "@/components/nopol-lookup-status";
 import { PlateColorRadioGroup } from "@/components/plate-color-radio-group";
+import { YellowPlateNotice } from "@/components/yellow-plate-notice";
 import { useAuth } from "@/auth/auth-context";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Accordion } from "@/components/ui/accordion";
@@ -343,6 +345,26 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
   const lookupInputRef = useRef({ tanggalBayar, biayaLayanan });
   const appliedVehicleRef = useRef<VehicleData | null>(null);
   const skipLookupRecalculationRef = useRef(false);
+  const nopolInputRef = useRef<HTMLInputElement>(null);
+  const [yellowNoticeOpen, setYellowNoticeOpen] = useState(false);
+  const yellowNoticeShownRef = useRef(false);
+
+  /**
+   * Meneruskan hasil dan menampilkan modal "kisaran" untuk plat kuning.
+   * Hasil otomatis (lookup/hitung ulang) memunculkannya sekali per Nopol agar
+   * tidak menyela saat isian dikoreksi; tombol Hitung selalu memunculkannya.
+   */
+  const publishResult = useCallback(
+    (result: TaxCalculationResult | null, submitted = false) => {
+      onResult(result);
+      if (result?.warnaPlat !== "kuning") return;
+      if (yellowNoticeShownRef.current && !submitted) return;
+      yellowNoticeShownRef.current = true;
+      setYellowNoticeOpen(true);
+    },
+    [onResult],
+  );
+
   useEffect(() => {
     lookupInputRef.current = { tanggalBayar, biayaLayanan };
   }, [tanggalBayar, biayaLayanan]);
@@ -381,7 +403,15 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
     setValidationError(null);
     setInvalidField(null);
     hasCalculated.current = false;
-    onResult(null);
+    yellowNoticeShownRef.current = false;
+    publishResult(null);
+  }
+
+  /** Mengosongkan Nopol sekaligus, lalu mengembalikan fokus untuk Nopol baru. */
+  function clearNopol() {
+    resetVehicleFields();
+    setNopol("");
+    nopolInputRef.current?.focus();
   }
 
   const openSection = useCallback((section: FormSection) => {
@@ -477,7 +507,7 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
       tanggalBayar
     ) {
       hasCalculated.current = true;
-      onResult(
+      publishResult(
         calculateInPeriod({
           njkb: vehicleData.njkb,
           njub: njubValue,
@@ -496,9 +526,9 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
         }),
       );
     } else {
-      onResult(null);
+      publishResult(null);
     }
-  }, [vehicleData, onResult]);
+  }, [vehicleData, publishResult]);
 
   const effectiveBobot =
     bobot ?? (jenisKendaraan ? BOBOT_MAP[jenisKendaraan] : 1.0);
@@ -541,8 +571,8 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
     }
     if (!hasCalculated.current) return;
     const input = getCalculatorInput();
-    onResult(input ? calculateInPeriod(input) : null);
-  }, [vehicleData, getCalculatorInput, onResult]);
+    publishResult(input ? calculateInPeriod(input) : null);
+  }, [vehicleData, getCalculatorInput, publishResult]);
 
   // Aturan Pergub mengikuti tanggal bayar. Toggle gempa hanya untuk Pergub
   // yang membedakan wilayah gempa; toggle online hanya bila ada diskonnya.
@@ -606,7 +636,7 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
     // bayar dikoreksi ke dalam masa berlaku.
     if (tanggalBayarDiLuarMasa) openSection("tax-period");
     hasCalculated.current = true;
-    onResult(calculateInPeriod(input));
+    publishResult(calculateInPeriod(input), true);
   }
 
   const njkbNumber = parseFloat(njkb);
@@ -655,7 +685,7 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
           ? "Terisi otomatis dari sumber data."
           : `Diubah manual (sumber data: ${WARNA_PLAT_LABEL[plateFromSource]}).`
         : warnaPlat === DEFAULT_WARNA_PLAT
-          ? `Sumber data tidak menyediakan warna plat. Default ${WARNA_PLAT_LABEL[DEFAULT_WARNA_PLAT]} — ubah bila kendaraan dinas (plat merah).`
+          ? `Sumber data tidak menyediakan warna plat. Default ${WARNA_PLAT_LABEL[DEFAULT_WARNA_PLAT]} — ubah bila kendaraan dinas (merah) atau angkutan umum (kuning).`
           : "Dipilih manual — sumber data tidak menyediakan warna plat."
       : `Pilih sesuai TNKB kendaraan. Default ${WARNA_PLAT_LABEL[DEFAULT_WARNA_PLAT]}.`;
 
@@ -766,6 +796,7 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
             >
               <div className="relative h-[4.5rem]">
                 <Input
+                  ref={nopolInputRef}
                   id="nopol"
                   aria-describedby="nopol-lookup-message"
                   value={nopol}
@@ -786,20 +817,32 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
                   maxLength={12}
                   className={cn(
                     // IBM Plex Sans lebih lebar dari font plat kondensasi: ukuran
-                    // mengikuti viewport agar 12 karakter tetap muat pada 320px.
-                    "h-full w-full rounded-none border-0 bg-transparent px-10 py-0 text-center shadow-none sm:px-12",
-                    "font-plate text-[clamp(1rem,5.2vw,1.875rem)] font-bold uppercase leading-none tracking-normal sm:text-[2rem]",
+                    // mengikuti viewport agar Nopol tetap muat pada 320px. Padding
+                    // kiri/kanan simetris: ruang ikon status dan tombol hapus.
+                    "h-full w-full rounded-none border-0 bg-transparent px-12 py-0 text-center shadow-none",
+                    "font-plate text-[clamp(1.125rem,calc(10vw-0.875rem),2.25rem)] font-bold uppercase leading-none tracking-normal sm:text-[2.375rem]",
                     "focus-visible:ring-0 focus-visible:ring-offset-0",
                   )}
                 />
                 <span
-                  className="pointer-events-none absolute right-4 top-1/2 flex -translate-y-1/2 items-center"
+                  className="pointer-events-none absolute left-4 top-1/2 flex -translate-y-1/2 items-center"
                   aria-hidden="true"
                 >
                   <NopolLookupIndicator status={lookupStatus} />
                 </span>
+                {nopol && (
+                  <button
+                    type="button"
+                    onClick={clearNopol}
+                    aria-label="Hapus Nomor Polisi"
+                    title="Hapus Nomor Polisi"
+                    className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-current"
+                  >
+                    <CircleX className="size-5.5" aria-hidden="true" />
+                  </button>
+                )}
               </div>
-              <div className="tnkb-strip mx-3 flex min-h-7 min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 py-1 text-[0.625rem] font-semibold sm:gap-x-2 sm:text-xs">
+              <div className="tnkb-strip mx-3 flex min-h-9 min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 py-1.5 text-[clamp(0.8125rem,4vw,0.9375rem)] font-semibold leading-none sm:min-h-10 sm:gap-x-2.5 sm:text-base sm:leading-none">
                 {plateDueDate || plateStnkDate ? (
                   <>
                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -1041,7 +1084,7 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
             </Field>
 
             {/*
-              Baris penuh: tiga plat mini butuh ≥ 19rem agar label tidak terpotong;
+              Baris penuh: plat mini (2×2) butuh ≥ 19rem agar label tidak terpotong;
               keterangan berada di sisi kanan pada desktop dan di bawah pada mobile.
             */}
             <Field className="min-w-0 gap-2 md:col-span-3">
@@ -1074,7 +1117,18 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
                       </span>
                     </p>
                   )}
-                  <p>Plat kuning (angkutan umum) dihitung di loket.</p>
+                  {warnaPlat === "kuning" && (
+                    <p className="flex items-start gap-1.5 text-[0.8125rem] font-medium text-foreground">
+                      <Info
+                        className="mt-0.5 size-3.5 shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Angkutan umum: total bersifat kisaran. Biaya pasti melalui
+                        Penetapan Jasa Raharja di Loket SAMSAT.
+                      </span>
+                    </p>
+                  )}
                 </div>
               </div>
             </Field>
@@ -1287,6 +1341,11 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
           Hitung Penetapan
         </Button>
       </div>
+
+      <YellowPlateNotice
+        open={yellowNoticeOpen}
+        onClose={() => setYellowNoticeOpen(false)}
+      />
     </form>
   );
 }

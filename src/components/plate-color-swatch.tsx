@@ -12,6 +12,8 @@ const SWATCH_CLASS: Record<WarnaPlat, string> = {
     "border-[var(--plate-hitam-bg)] bg-[var(--plate-hitam-bg)] dark:border-white/40",
   merah:
     "border-[color-mix(in_oklch,var(--plate-merah-bg)_78%,black)] bg-[var(--plate-merah-bg)]",
+  kuning:
+    "border-[color-mix(in_oklch,var(--plate-kuning-bg)_70%,black)] bg-[var(--plate-kuning-bg)]",
 };
 
 export function PlateColorSwatch({

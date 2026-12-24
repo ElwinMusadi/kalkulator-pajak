@@ -39,17 +39,20 @@ export const BOBOT_MAP: Record<JenisKendaraan, number> = {
  * Warna plat (TNKB) yang menentukan tarif PKB.
  * - putih / hitam: kendaraan pribadi/badan — tarif 1,5% (sebelum 5 Jan 2025) / 1,2%.
  * - merah: kendaraan dinas pemerintah — tarif 0,5% untuk semua periode.
- * Plat kuning (angkutan umum) sengaja tidak didukung: dihitung di loket
- * karena menyesuaikan penetapan Jasa Raharja.
+ * - kuning: angkutan umum — dihitung dengan tarif umum (sama dengan putih/hitam)
+ *   dan golongan SWDKLLJ non-angkutan umum, sehingga totalnya hanya KISARAN.
+ *   Biaya pasti melalui Penetapan Jasa Raharja di Loket SAMSAT; form
+ *   menampilkan modal pemberitahuan (yellow-plate-notice.tsx).
  */
-export type WarnaPlat = "putih" | "hitam" | "merah"
+export type WarnaPlat = "putih" | "hitam" | "merah" | "kuning"
 
-export const WARNA_PLAT_OPTIONS: readonly WarnaPlat[] = ["putih", "hitam", "merah"]
+export const WARNA_PLAT_OPTIONS: readonly WarnaPlat[] = ["putih", "hitam", "merah", "kuning"]
 
 export const WARNA_PLAT_LABEL: Record<WarnaPlat, string> = {
   putih: "Putih",
   hitam: "Hitam",
   merah: "Merah",
+  kuning: "Kuning",
 }
 
 /** Default bila sumber data tidak menyediakan warna plat; petugas dapat mengoreksi. */
@@ -69,15 +72,17 @@ const WARNA_PLAT_TOKENS: Record<string, WarnaPlat> = {
   BLACK: "hitam",
   MERAH: "merah",
   RED: "merah",
+  KUNING: "kuning",
+  YELLOW: "kuning",
 }
-const WARNA_TIDAK_DIDUKUNG = new Set(["KUNING", "YELLOW", "HIJAU", "GREEN", "BIRU", "BLUE"])
+const WARNA_TIDAK_DIDUKUNG = new Set(["HIJAU", "GREEN", "BIRU", "BLUE"])
 
 /**
  * Normalisasi teks warna plat dari sumber eksternal ("PUTIH", "Merah", "red",
  * "TNKB HITAM", "DASAR MERAH TULISAN PUTIH", ...).
  *
  * Aturan (gagal aman → null; frontend memakai default dan user dapat mengubah):
- * - Mengandung warna yang tidak didukung (KUNING/HIJAU/BIRU) → null.
+ * - Mengandung warna yang tidak didukung (HIJAU/BIRU) → null.
  * - Bila ada kata "DASAR", warna dasar plat (token setelahnya) yang dipakai.
  * - Selain itu tepat satu warna yang dikenali → warna tersebut; lebih dari satu
  *   warna berbeda (ambigu) → null.

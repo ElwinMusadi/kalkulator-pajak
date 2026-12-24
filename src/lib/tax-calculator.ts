@@ -32,6 +32,8 @@ const CUTOFF_OPSEN = new Date("2025-01-05T00:00:00")
  * Tarif PKB per periode.
  * - Plat merah (kendaraan dinas): 0,5% untuk seluruh periode.
  * - Plat putih/hitam: 1,5% sebelum 5 Jan 2025, 1,2% sesudahnya.
+ * - Plat kuning (angkutan umum): sementara memakai tarif umum yang sama;
+ *   hasilnya ditandai sebagai kisaran di UI.
  * Opsen tetap ditentukan oleh tanggal periode, bukan warna plat.
  */
 function tarifPkbFor(start: Date, warnaPlat: WarnaPlat): number {

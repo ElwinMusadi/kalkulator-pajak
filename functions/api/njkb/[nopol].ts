@@ -21,7 +21,7 @@
  *   "njkb": 11500000,          // 0 bila njkbStatus=not_found (isi manual)
  *   "njub": 0,                 // potensi.njub; tidak ada → 0
  *   "bobot": 1,
- *   "warnaPlat": "putih" | "hitam" | "merah" | null,
+ *   "warnaPlat": "putih" | "hitam" | "merah" | "kuning" | null,
  *   "originUpt": string | null, // label UPT asal (bukan alamat)
  *   "syncedAt": string | null,  // ISO-8601 UTC sinkronisasi dataset pusat; Senacode → null
  *   "ubahBentuk": string | null,// hanya Senacode: keterangan ubah bentuk (NJUB tidak tersedia)

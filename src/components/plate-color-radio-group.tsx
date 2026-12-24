@@ -12,10 +12,10 @@ interface PlateColorRadioGroupProps {
 }
 
 /**
- * Pilihan Putih / Hitam / Merah berupa tiga plat mini, dengan semantik
+ * Pilihan Putih / Hitam / Merah / Kuning berupa plat mini, dengan semantik
  * radiogroup (WAI-ARIA): satu tab stop (roving tabindex), panah/Home/End
- * memindahkan pilihan. Grid 3 kolom `minmax(0,1fr)` + `min-w-0` mencegah
- * overflow di layar 320px.
+ * memindahkan pilihan. Grid 2×2 pada ponsel dan pada kolom sempit desktop
+ * (≥ md, 19rem) agar label tidak terpotong; 4 kolom hanya di antaranya.
  */
 export function PlateColorRadioGroup({
   value,
@@ -61,7 +61,7 @@ export function PlateColorRadioGroup({
       role="radiogroup"
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
-      className={cn("grid w-full min-w-0 grid-cols-3 gap-2 sm:gap-3", className)}
+      className={cn("grid w-full min-w-0 grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 md:grid-cols-2", className)}
     >
       {WARNA_PLAT_OPTIONS.map((option, index) => {
         const checked = option === value;

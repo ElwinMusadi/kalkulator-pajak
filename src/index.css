@@ -83,13 +83,15 @@
   --shadow-card: 0 1px 2px rgb(4 47 44 / 0.04), 0 8px 24px -12px rgb(4 47 44 / 0.14);
   --shadow-float: 0 2px 6px rgb(4 47 44 / 0.06), 0 18px 40px -16px rgb(4 47 44 / 0.26);
 
-  /* Plat TNKB (Perpol 7/2021): putih/hitam = pribadi, merah = dinas */
+  /* Plat TNKB (Perpol 7/2021): putih/hitam = pribadi, merah = dinas, kuning = angkutan umum */
   --plate-putih-bg: #fbfcfd;
   --plate-putih-fg: #10161d;
   --plate-hitam-bg: #14181d;
   --plate-hitam-fg: #f5f7fa;
   --plate-merah-bg: #b3261e;
   --plate-merah-fg: #fff7f5;
+  --plate-kuning-bg: #f6c21c;
+  --plate-kuning-fg: #14181d;
 }
 
 .dark {
@@ -328,7 +330,7 @@ h6 {
 
 /* ==========================================================================
    Plat nomor TNKB — elemen khas aplikasi.
-   Pakai: <div class="tnkb-plate" data-plate="putih|hitam|merah">.
+   Pakai: <div class="tnkb-plate" data-plate="putih|hitam|merah|kuning">.
    ========================================================================== */
 .tnkb-plate {
   --plate-bg: var(--plate-putih-bg);
@@ -359,6 +361,11 @@ h6 {
   --plate-fg: var(--plate-merah-fg);
 }
 
+.tnkb-plate[data-plate="kuning"] {
+  --plate-bg: var(--plate-kuning-bg);
+  --plate-fg: var(--plate-kuning-fg);
+}
+
 .tnkb-plate:focus-within {
   box-shadow:
     0 0 0 1px color-mix(in oklch, var(--plate-fg) 85%, transparent),
@@ -378,9 +385,19 @@ h6 {
   color: color-mix(in oklch, var(--plate-fg) 32%, transparent);
 }
 
-/* Strip masa berlaku di bagian bawah plat — tanggal memakai font UI. */
+/* Strip masa berlaku di bagian bawah plat — tanggal memakai font UI.
+   margin-bottom = tebal bingkai dalam (box-shadow inset 4.5px, tidak memakan
+   ruang layout) agar teks tepat di tengah antara garis pemisah dan bingkai. */
 .tnkb-strip {
+  margin-bottom: 4.5px;
   border-top: 1.5px solid color-mix(in oklch, var(--plate-fg) 70%, transparent);
+}
+
+/* Kotak teks dipangkas ke tinggi huruf kapital agar pusatnya tepat di font mana
+   pun (Plus Jakarta Sans turun ±1px); browser lama mengabaikannya. */
+.tnkb-strip > *,
+.tnkb-strip > * > * {
+  text-box: trim-both cap alphabetic;
 }
 
 /* ==========================================================================

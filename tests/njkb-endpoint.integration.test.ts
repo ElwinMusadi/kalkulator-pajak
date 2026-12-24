@@ -438,8 +438,10 @@ try {
   for (const [registration, vehicle, expected] of [
     ["MERAH", "HITAM", "merah"],
     [undefined, "Hitam", "hitam"],
-    ["KUNING", "PUTIH", "putih"],
-    ["KUNING", undefined, null],
+    ["KUNING", "PUTIH", "kuning"],
+    [undefined, "KUNING", "kuning"],
+    ["HIJAU", "PUTIH", "putih"],
+    ["HIJAU", undefined, null],
     [undefined, undefined, null],
   ] as const) {
     globalThis.fetch = async () =>

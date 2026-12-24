@@ -274,17 +274,20 @@ pass("Normalisasi Nopol, decimal string parsing, dan Retry-After helper aman")
     ["MERAH", "merah"],
     ["Merah", "merah"],
     ["red", "merah"],
-    ["KUNING", null],
-    ["yellow", null],
+    ["KUNING", "kuning"],
+    ["yellow", "kuning"],
+    ["TNKB KUNING", "kuning"],
     ["HIJAU", null],
+    ["BIRU", null],
     ["REDUP", null],
-    // Deskripsi multi-warna: warna DASAR menentukan; ambigu/kuning → null.
+    // Deskripsi multi-warna: warna DASAR menentukan; ambigu → null.
     ["DASAR MERAH TULISAN PUTIH", "merah"],
     ["Dasar Putih Tulisan Hitam", "putih"],
     ["MERAH-PUTIH", null],
     ["PUTIH KUNING", null],
     ["KUNING HITAM", null],
-    ["DASAR KUNING TULISAN HITAM", null],
+    ["DASAR KUNING TULISAN HITAM", "kuning"],
+    ["DASAR HIJAU TULISAN KUNING", null],
     ["MERAHPUTIH", null],
     ["MERAH MAROON", "merah"],
     ["", null],
@@ -302,7 +305,8 @@ pass("Normalisasi Nopol, decimal string parsing, dan Retry-After helper aman")
     { registration: { stnk_valid_until: "2031-12-31", plate_color: "MERAH" }, expected: "merah" },
     { registration: { stnk_valid_until: "2031-12-31", plate_color: "Putih" }, expected: "putih" },
     { registration: { stnk_valid_until: "2031-12-31", plate_color: "HITAM" }, expected: "hitam" },
-    { registration: { stnk_valid_until: "2031-12-31", plate_color: "KUNING" }, expected: null },
+    { registration: { stnk_valid_until: "2031-12-31", plate_color: "KUNING" }, expected: "kuning" },
+    { registration: { stnk_valid_until: "2031-12-31", plate_color: "HIJAU" }, expected: null },
     { registration: { stnk_valid_until: "2031-12-31" }, expected: null },
     { registration: { stnk_valid_until: "2031-12-31", plate_color: 2 }, expected: null },
     { registration: null, expected: null },
@@ -325,7 +329,7 @@ pass("Normalisasi Nopol, decimal string parsing, dan Retry-After helper aman")
     }
   }
 
-  pass("Warna plat: normalizeWarnaPlat dan registration.plate_color → warnaPlat (KUNING/tak dikenal → null)")
+  pass("Warna plat: normalizeWarnaPlat dan registration.plate_color → warnaPlat (tak dikenal → null)")
 }
 
 // 3. Point 2 Audit: Retry policy & timeout (~8 detik)
@@ -837,7 +841,8 @@ pass("Normalisasi Nopol, decimal string parsing, dan Retry-After helper aman")
     ["hitam", "hitam"],
     ["putih", "putih"],
     [null, null],
-    ["kuning", null],
+    ["kuning", "kuning"],
+    ["hijau", null],
   ] as const) {
     const queries: string[] = []
     const db: D1DatabaseLike = {

@@ -114,8 +114,11 @@ function rowToValues(row: ExcelRow, headers: ExcelHeaders): string | null {
   const jatuhTempoPajak = parseDate(row[headers.jatuhTempoPajak])
   const njub = parseRupiah(row[headers.njub])
   const bobot = parseBobot(row[headers.bobot])
-  // Nilai tak dikenal/KUNING → NULL (frontend default putih); tidak membuang baris.
-  const warnaPlat = headers.warnaPlat ? normalizeWarnaPlat(row[headers.warnaPlat]) : null
+  // Nilai tak dikenal → NULL (frontend default putih); tidak membuang baris.
+  // Kuning juga NULL: CHECK kolom warna_plat (migrasi 0002) hanya menerima
+  // putih/hitam/merah.
+  const warna = headers.warnaPlat ? normalizeWarnaPlat(row[headers.warnaPlat]) : null
+  const warnaPlat = warna === "kuning" ? null : warna
 
   return `(${sqlString(nopol)}, ${sqlString(nama)}, ${sqlString(jenis)}, ${sqlString(jatuhTempoStnk)}, ${sqlString(jatuhTempoPajak)}, ${njkb}, ${njub}, ${bobot}, ${sqlString(warnaPlat)})`
 }

@@ -36,6 +36,8 @@ export function ResultSummary({ result, compact = false }: ResultSummaryProps) {
   // Informasi tarif hanya ditampilkan untuk plat merah (tarif khusus 0,5%);
   // plat putih/hitam memakai tarif umum sehingga tidak perlu ditandai.
   const isPlatMerah = result.warnaPlat === "merah";
+  // Plat kuning: total hanya kisaran sampai ada Penetapan Jasa Raharja di loket.
+  const isPlatKuning = result.warnaPlat === "kuning";
   const tarifLabel = formatPersen(result.tarifPkbBerjalan);
   // Jatuh tempo pajak masih > 90 hari lagi dan tanpa tunggakan → pajak masih
   // aktif. Biaya tetap ditampilkan; hanya keterangan status yang berubah.
@@ -89,7 +91,10 @@ export function ResultSummary({ result, compact = false }: ResultSummaryProps) {
             ),
           ]
         : []),
-      `Total bayar: ${formatRupiah(result.total)}`,
+      `Total bayar${isPlatKuning ? " (kisaran)" : ""}: ${formatRupiah(result.total)}`,
+      isPlatKuning
+        ? "Plat Kuning: total bersifat kisaran, bukan biaya pasti. Biaya pasti melalui Penetapan Jasa Raharja (JR) di Loket SAMSAT."
+        : null,
       "Denda PKB dan Opsen: dibebaskan 100%",
       tunggakanDihapus && result.tahunTunggakan > 0
         ? `PKB tunggakan ${result.tahunTunggakan} tahun: dihapus 100%`
@@ -178,6 +183,14 @@ export function ResultSummary({ result, compact = false }: ResultSummaryProps) {
                 Tarif PKB{" "}
                 <span className="numeric font-semibold">{tarifLabel}</span> ·
                 Plat {WARNA_PLAT_LABEL[result.warnaPlat]}
+              </span>
+            </span>
+          )}
+          {isPlatKuning && (
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-xs font-medium text-white">
+              <PlateColorSwatch warna={result.warnaPlat} />
+              <span className="min-w-0 truncate">
+                Kisaran · Plat {WARNA_PLAT_LABEL[result.warnaPlat]}
               </span>
             </span>
           )}

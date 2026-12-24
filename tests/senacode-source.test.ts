@@ -244,7 +244,7 @@ console.log("Menjalankan Senacode (sumber cadangan) tests...\n")
     assert.equal(ubah.data.njub, 0)
   }
   const tanpaData = mapSenacodeResponseToVehicleData(
-    senacodeFound("DH2565LB", { jatuh_tempo: "-", jatuh_tempo_stnk: "", cc: "abc", warna_plat: "KUNING", uptd_asal: "<b>" }),
+    senacodeFound("DH2565LB", { jatuh_tempo: "-", jatuh_tempo_stnk: "", cc: "abc", warna_plat: "HIJAU", uptd_asal: "<b>" }),
     "DH2565LB",
   )
   assert.equal(tanpaData.status, "found")
@@ -255,6 +255,11 @@ console.log("Menjalankan Senacode (sumber cadangan) tests...\n")
     assert.equal(tanpaData.data.warnaPlat, null)
     assert.equal(tanpaData.data.originUpt, null)
   }
+  const kuning = mapSenacodeResponseToVehicleData(
+    senacodeFound("DH2565LB", { warna_plat: "KUNING" }),
+    "DH2565LB",
+  )
+  assert.equal(kuning.status === "found" && kuning.data.warnaPlat, "kuning")
   pass("Ubah bentuk diteruskan (NJUB tetap 0); field tampilan rusak → null tanpa menggagalkan lookup")
 }
 

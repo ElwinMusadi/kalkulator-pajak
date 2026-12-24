@@ -2,6 +2,13 @@
 
 Dokumen ini berisi rangkuman teknis aplikasi. Pembaruan Desember, November, dan Oktober 2026 di bawah menjadi acuan untuk perilaku aktif; snapshot September pada bagian berikutnya bersifat historis jika bertentangan.
 
+## Plat kuning dan pelat Nomor Polisi — Desember 2026
+
+- **Plat kuning (angkutan umum)** kini nilai resmi `WarnaPlat` (`"kuning"`): dikenali dari Data Potensi/Senacode (`normalizeWarnaPlat`), dapat dipilih manual, dan pelat Nomor Polisi tampil kuning. HIJAU/BIRU tetap tidak didukung (→ null → default putih). Kolom D1 `warna_plat` (CHECK migrasi 0002) tidak menerima kuning; `scripts/seed-d1.ts` menulis NULL.
+- **Hitungan plat kuning hanya kisaran**: PKB memakai tarif umum (sama dengan putih/hitam) dan SWDKLLJ memakai golongan non-angkutan umum. Biaya pasti melalui Penetapan Jasa Raharja (JR) di Loket SAMSAT. Contoh respons Senacode memuat `pkb_umum` = 0,5% NJKB; tarif itu **belum** dipakai kalkulator.
+- **Modal** `src/components/yellow-plate-notice.tsx` dibuka oleh `publishResult` di `tax-calculator-form.tsx`: sekali per Nopol untuk hasil otomatis (lookup/hitung ulang), dan setiap kali tombol Hitung Penetapan ditekan. Hasil diberi label "Kisaran · Plat Kuning", juga pada teks salinan ringkasan.
+- **Pelat Nomor Polisi**: teks Nopol dan jatuh tempo diperbesar; strip jatuh tempo tepat di tengah antara garis pemisah dan bingkai dalam (`.tnkb-strip`: `margin-bottom` + `text-box`). Tombol hapus (kanan) mengosongkan Nopol beserta data kendaraan lalu mengembalikan fokus; ikon status lookup pindah ke kiri.
+
 ## Sumber cadangan API Senacode — Desember 2026
 
 - **Urutan lookup** (`functions/api/njkb/[nopol].ts` → `lookupWithFallback`, `src/services/vehicle-data/fallback.ts`): API Data Potensi tetap sumber utama. API Senacode dipanggil **hanya** bila Data Potensi menjawab tidak ditemukan (HTTP 404 atau `vehicle_status: not_found`). Error Data Potensi (timeout, HTTP error, `region_not_allowed`, payload rusak) dikembalikan apa adanya tanpa cadangan. Kedua sumber tidak menemukan → 404. Data Potensi tidak menemukan lalu Senacode error → 5xx dengan kode `SENACODE_*` dan pesan "Nopol tidak ada di Data Potensi, dan sumber cadangan gagal: … Coba lagi atau lengkapi data secara manual." (bukan "tidak ditemukan", karena data mungkin ada di cadangan).
@@ -301,7 +308,7 @@ Implementasi berada di `src/lib/tax-calculator.ts` melalui fungsi murni `calcula
   | EP | Microbus (bukan angkutan umum) | `Rp153.000` | 37.500 / 75.000 / 100.000 / 100.000 |
   | F | Pick up, light truck, truck > 2.400 cc | `Rp163.000` | 40.000 / 80.000 / 100.000 / 100.000 |
 
-  Angkutan umum (DU, EU; plat kuning) dan alat berat (B) tidak dihitung kalkulator.
+  Golongan angkutan umum (DU, EU; plat kuning) dan alat berat (B) tidak tersedia di kalkulator; plat kuning dihitung sebagai kisaran dengan golongan non-angkutan umum.
 - **Isi silinder (CC)** menentukan golongan sepeda motor dan mobil barang (pick up, light truck, truck). CC diambil dari `vehicle.engine_capacity_cc` API (`VehicleData.isiSilinder`) dan **wajib diisi manual** di form bila API tidak memberikannya; tanpa CC form tidak menghitung. `calculateTax` tanpa CC (pemanggil lain) memakai golongan bawaan: motor C1, pick up dan light truck DP, truck F.
 - Pokok tunggakan: `jumlah_tahun_tunggakan * pokok_golongan`. Hasil memuat `golonganSwdkllj`.
 - **Denda SWDKLLJ masa berjalan**: **TETAP DIPUNGUT** (tidak dihapus oleh Tax Amnesty, merujuk contoh resmi Lampiran SE). Pada Pergub 64 denda SWDKLLJ masa tunggakan dihapus.

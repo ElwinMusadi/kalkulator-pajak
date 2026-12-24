@@ -331,6 +331,10 @@ const dh3088wk: TaxCalculatorInput = {
   assert.equal(tanpa.tarifPkbBerjalan, 0.012)
   assert.deepEqual(putih, tanpa, "Plat putih = default")
   assert.deepEqual({ ...hitam, warnaPlat: "putih" }, tanpa, "Plat hitam = plat putih")
+  // Plat kuning: kisaran memakai tarif umum; warnaPlat "kuning" memicu modal di form.
+  const kuning = calculateTax({ ...dh3088wk, warnaPlat: "kuning" })
+  assert.equal(kuning.warnaPlat, "kuning")
+  assert.deepEqual({ ...kuning, warnaPlat: "putih" }, tanpa, "Plat kuning = tarif umum")
   pass("Warna plat – default putih; plat hitam identik dengan plat putih")
 }
 
