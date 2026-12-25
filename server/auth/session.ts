@@ -72,7 +72,7 @@ export async function loadAuthUser(db: D1Database, userId: string): Promise<Auth
 }
 
 export type LoginResult =
-  | { kind: "ok"; user: AuthUser; sessionId: string; setCookie: string }
+  | { kind: "ok"; user: AuthUser; sessionId: string; token: string; setCookie: string }
   | { kind: "invalid_credentials" }
   | { kind: "session_active_elsewhere" }
 
@@ -185,6 +185,7 @@ export async function login(
     kind: "ok",
     user,
     sessionId,
+    token,
     setCookie: buildSessionCookie(token, cookieMaxAgeFor(user.role)),
   }
 }

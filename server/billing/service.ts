@@ -7,7 +7,7 @@ import { BILLING_AMOUNT, witaDate, type BillingResolution } from "../../src/lib/
 import type { AdminUserSummary, AdminUsersResponse, AuthUser } from "../../src/types/auth.ts"
 import type { BillingStatus, QrisPayment } from "../../src/types/billing.ts"
 import { nowMs, toIso } from "../clock.ts"
-import { logEvent } from "../http.ts"
+import { errorResponse, logEvent } from "../http.ts"
 import type { Env } from "../types.ts"
 import { billingStartDate, isSandbox, type MidtransConfig } from "./config.ts"
 import { createQrisTransaction, getTransactionStatus } from "./midtrans.ts"
@@ -66,6 +66,19 @@ export async function billingStatus(
     logEvent("error", "billing_status_failed", { errorType: typeof err })
     return null
   }
+}
+
+/** Respons 402 selama tagihan user belum dibayar; null = boleh dilanjutkan. */
+export async function paymentRequired(
+  env: Env,
+  user: Pick<AuthUser, "id" | "role">,
+): Promise<Response | null> {
+  if ((await billingStatus(env, user))?.state !== "due") return null
+  return errorResponse(
+    402,
+    "SUBSCRIPTION_REQUIRED",
+    "Langganan aplikasi belum dibayar. Selesaikan pembayaran untuk melanjutkan.",
+  )
 }
 
 /** Menambahkan status langganan ke daftar user halaman Kelola User. */

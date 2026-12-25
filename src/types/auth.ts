@@ -142,6 +142,7 @@ export type ApiErrorCode =
   | "BILLING_NOT_DUE"
   | "BILLING_UNAVAILABLE"
   | "ALREADY_PAID"
+  | "UPDATE_REQUIRED"
 
 export interface ApiErrorBody {
   message: string

@@ -8,15 +8,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { formatPersen, formatRupiah } from "@/lib/format";
-import { getPergub } from "@/lib/pergub";
+import { formatRupiah } from "@/lib/format";
+import { describeResult } from "@/lib/result-display";
 import { cn } from "@/lib/utils";
-import {
-  BIAYA_LAYANAN_KEYS,
-  BIAYA_LAYANAN_LABEL,
-  WARNA_PLAT_LABEL,
-  type TaxCalculationResult,
-} from "@/types/tax";
+import { WARNA_PLAT_LABEL, type TaxCalculationResult } from "@/types/tax";
 
 interface ResultSummaryProps {
   result: TaxCalculationResult;
@@ -25,90 +20,20 @@ interface ResultSummaryProps {
 
 export function ResultSummary({ result, compact = false }: ResultSummaryProps) {
   const [copied, setCopied] = useState(false);
-  const pokokPkb =
-    result.pkbBerjalan +
-    result.pkbTunggakanPra2025 +
-    result.pkbTunggakanPost2025;
-  const pokokOpsen = result.opsenBerjalan + result.opsenTunggakan;
-  const swdkllj =
-    result.swdklljBerjalan + result.swdklljTunggakan + result.dendaSwdkllj;
-  const pnbp = result.biayaStnk + result.biayaTnkb;
-  // Informasi tarif hanya ditampilkan untuk plat merah dan kuning (tarif khusus
-  // 0,5%); plat putih/hitam memakai tarif umum sehingga tidak perlu ditandai.
-  const isPlatMerah = result.warnaPlat === "merah";
-  // Plat kuning: total hanya kisaran sampai ada Penetapan Jasa Raharja di loket.
-  const isPlatKuning = result.warnaPlat === "kuning";
-  const tarifLabel = formatPersen(result.tarifPkbBerjalan);
-  // Jatuh tempo pajak masih > 90 hari lagi dan tanpa tunggakan → pajak masih
-  // aktif. Biaya tetap ditampilkan; hanya keterangan status yang berubah.
-  const isPajakAktif =
-    result.tahunTunggakan === 0 && result.hariMenujuJatuhTempo > 90;
-  const statusLine =
-    result.tahunTunggakan > 0
-      ? `${result.tahunTunggakan} tahun tunggakan · 1 tahun berjalan`
-      : isPajakAktif
-        ? "Pajak Aktif"
-        : "Tidak ada tunggakan · bayar tahun berjalan";
-  // Mengikuti pilihan gempa yang benar-benar dipakai perhitungan (termasuk
-  // override manual). Diskon 75% hanya berlaku pada pokok tunggakan.
-  const gempaPersen = Math.round(result.diskonTunggakan * 100);
-  const gempaLine = result.isDomisiliGempa
-    ? result.tahunTunggakan > 0
-      ? `Wilayah Terdampak Gempa — Diskon Tunggakan ${gempaPersen}%.`
-      : `Wilayah Terdampak Gempa — Diskon Tunggakan ${gempaPersen}% berlaku bila ada tunggakan.`
-    : null;
-  const pergub = getPergub(result.pergub);
-  // Pergub 64: pokok PKB (dan Opsen) tunggakan dihapus 100%.
-  const tunggakanDihapus = result.diskonTunggakan >= 1;
-  const amnestyLine = tunggakanDihapus
-    ? "Denda PKB dan Opsen dibebaskan 100%; pokok PKB tunggakan dihapus 100%. SWDKLLJ berjalan dan pokok SWDKLLJ tunggakan tetap diperhitungkan."
-    : "Denda PKB dan Opsen dibebaskan 100%; pokok pajak dan SWDKLLJ tetap diperhitungkan.";
-  const onlineLine = result.isBayarOnline
-    ? `Bayar via Payment Online — diskon PKB berjalan ${Math.round(result.diskonPaymentOnline * 100)}%.`
-    : null;
+  const {
+    pergubLabel,
+    isPajakAktif,
+    statusLine,
+    tarifLabel,
+    isKisaran,
+    amnestyLine,
+    onlineLine,
+    gempaLine,
+    copyText,
+  } = describeResult(result);
 
   async function copySummary() {
-    const text = [
-      "RINGKASAN PENETAPAN PAJAK KENDARAAN",
-      `Dasar: ${pergub.label}`,
-      isPlatMerah || isPlatKuning
-        ? `Plat ${WARNA_PLAT_LABEL[result.warnaPlat]} · Tarif PKB ${tarifLabel}`
-        : null,
-      `PKB: ${formatRupiah(pokokPkb)}`,
-      `Opsen PKB: ${formatRupiah(pokokOpsen)}`,
-      `SWDKLLJ (Gol. ${result.golonganSwdkllj}): ${formatRupiah(swdkllj)}`,
-      `PNBP: ${formatRupiah(pnbp)}`,
-      result.biayaTembakRu > 0
-        ? `Biaya tambahan: ${formatRupiah(result.biayaTembakRu)}`
-        : null,
-      // Biaya BBN & Mutasi: satu baris total diikuti rincian biaya yang terisi.
-      ...(result.totalBiayaLayanan > 0
-        ? [
-            `Biaya BBN & Mutasi: ${formatRupiah(result.totalBiayaLayanan)}`,
-            ...BIAYA_LAYANAN_KEYS.filter((key) => result.biayaLayanan[key] > 0).map(
-              (key) =>
-                `  - ${BIAYA_LAYANAN_LABEL[key]}: ${formatRupiah(result.biayaLayanan[key])}`,
-            ),
-          ]
-        : []),
-      `Total bayar${isPlatKuning ? " (kisaran)" : ""}: ${formatRupiah(result.total)}`,
-      isPlatKuning
-        ? "Plat Kuning: total bersifat kisaran, bukan biaya pasti. Biaya pasti melalui Penetapan Jasa Raharja (JR) di Loket SAMSAT."
-        : null,
-      "Denda PKB dan Opsen: dibebaskan 100%",
-      tunggakanDihapus && result.tahunTunggakan > 0
-        ? `PKB tunggakan ${result.tahunTunggakan} tahun: dihapus 100%`
-        : null,
-      result.dendaSwdklljTunggakanDihapus
-        ? "Denda SWDKLLJ tunggakan: dihapus"
-        : null,
-      onlineLine,
-      gempaLine,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    await navigator.clipboard.writeText(text);
+    await navigator.clipboard.writeText(copyText);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   }
@@ -176,7 +101,7 @@ export function ResultSummary({ result, compact = false }: ResultSummaryProps) {
             <p className="text-sm text-white/75">{statusLine}</p>
           )}
           {/* Hanya plat merah (tarif khusus); berbeda dari PNBP TNKB (biaya plat). */}
-          {isPlatMerah && (
+          {tarifLabel && !isKisaran && (
             <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-xs font-medium text-white">
               <PlateColorSwatch warna={result.warnaPlat} />
               <span className="min-w-0 truncate">
@@ -186,7 +111,7 @@ export function ResultSummary({ result, compact = false }: ResultSummaryProps) {
               </span>
             </span>
           )}
-          {isPlatKuning && (
+          {isKisaran && (
             <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-xs font-medium text-white">
               <PlateColorSwatch warna={result.warnaPlat} />
               <span className="min-w-0 truncate">
@@ -208,7 +133,7 @@ export function ResultSummary({ result, compact = false }: ResultSummaryProps) {
         <div className="min-w-0 text-xs leading-relaxed text-foreground">
           <p>
             <span className="font-semibold">
-              Tax Amnesty aktif · {pergub.shortLabel}.
+              Tax Amnesty aktif · {pergubLabel}.
             </span>{" "}
             {amnestyLine}
           </p>

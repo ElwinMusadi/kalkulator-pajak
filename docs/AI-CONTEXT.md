@@ -2,6 +2,18 @@
 
 Dokumen ini berisi rangkuman teknis aplikasi. Pembaruan Desember, November, dan Oktober 2026 di bawah menjadi acuan untuk perilaku aktif; snapshot September pada bagian berikutnya bersifat historis jika bertentangan.
 
+## Aplikasi Android — Desember 2026
+
+Keputusan pemilik (25 Des 2026): aplikasi Android dibuat dengan Flutter, tanpa Webview, dan perhitungan pajaknya di server. APK yang dibagikan langsung tidak memperbarui diri, jadi rumus tidak boleh tertanam di dalamnya. PWA tetap berjalan; Kelola User tetap di web. Kodenya di proyek terpisah `D:\Herd\kalkulator_pajak_mobile`, karena push ke `main` di sini memunculkan modal pembaruan ke semua user web. Tahap: (1) server, selesai; (2) aplikasi inti, selesai dan sudah dicoba di emulator; (3) pengumuman, notifikasi (Firebase), langganan QRIS, maintenance; (4) kunci tanda tangan, verifikasi pengembang Google, halaman unduh.
+
+- **Penanda aplikasi**: setiap permintaan membawa `X-KP-Client: android/<kode versi>` (`server/app/client.ts`). Permintaan bertanda ini memakai `Authorization: Bearer <token>` dan cookie diabaikan; tanpa tanda, hanya cookie yang dibaca. CSRF tidak berlaku karena browser tidak mengirim token itu sendiri, dan permintaan bertanda yang membawa `Origin` ditolak.
+- **Login**: `POST /api/auth/login` yang sama; aplikasi menerima `token` di body tanpa `Set-Cookie`. Tabel sesi tidak berubah, jadi Petugas tetap satu perangkat lintas web dan aplikasi. Petugas tidak bisa logout sendiri: untuk pindah dari PWA ke aplikasi, Admin menghapus sesi lamanya di Kelola User.
+- **`POST /api/tax/calculate`** (`CalculateTaxRequest` → `{ result, display }`): memakai `calculateTax` yang sama dengan web. Validasi di `server/tax/input.ts` memakai pesan yang sama dengan form. `result` dan `display` null bila tanggal bayar di luar masa berlaku Pergub. `display` berisi rincian per komponen, kalimat status, dan teks salinan dari `src/lib/result-display.ts`, sumber yang sama dengan panel hasil web: kalimat baru cukup diubah di satu tempat. Izin modul dan langganan (402) diperiksa di server; Tembak RU dan Biaya BBN tanpa izin dianggap tidak diisi.
+- **`GET /api/tax/rules`**: hari ini (WITA), status maintenance, daftar Pergub, dan pilihan form, supaya aplikasi tidak menyimpan aturan sendiri.
+- **Tanggal selalu `YYYY-MM-DD`**. Server berjam UTC: "hari ini" wajib dari `witaDate`, bukan `new Date()`.
+- **`GET /api/app/version`** (publik) dan `server/app/release.ts`: versi di bawah `minimumCode` ditolak dengan 426 `UPDATE_REQUIRED`.
+- **Tes**: `npm run test:app` (termasuk 576 kombinasi yang membandingkan hasil server berjam UTC dengan web berjam WITA).
+
 ## Plat kuning dan pelat Nomor Polisi — Desember 2026
 
 - **Plat kuning (angkutan umum)** kini nilai resmi `WarnaPlat` (`"kuning"`): dikenali dari Data Potensi/Senacode (`normalizeWarnaPlat`), dapat dipilih manual, dan pelat Nomor Polisi tampil kuning. HIJAU/BIRU tetap tidak didukung (→ null → default putih). Kolom D1 `warna_plat` (CHECK migrasi 0002) tidak menerima kuning; `scripts/seed-d1.ts` menulis NULL.

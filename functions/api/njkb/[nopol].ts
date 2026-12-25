@@ -44,7 +44,7 @@ import {
   SenacodeVehicleDataSource,
 } from "../../../src/services/vehicle-data/index.ts"
 import { hasModules, VEHICLE_LOOKUP_REQUIRED_MODULES } from "../../../server/auth/permissions.ts"
-import { billingStatus } from "../../../server/billing/service.ts"
+import { paymentRequired } from "../../../server/billing/service.ts"
 import type { AppFunction, Env } from "../../../server/types.ts"
 
 /*
@@ -129,15 +129,8 @@ export const onRequestGet: AppFunction<"nopol"> = async (ctx) => {
     )
   }
 
-  if ((await billingStatus(ctx.env, auth.user))?.state === "due") {
-    return jsonResponse(
-      {
-        message: "Langganan aplikasi belum dibayar. Selesaikan pembayaran untuk melanjutkan.",
-        code: "SUBSCRIPTION_REQUIRED",
-      },
-      402,
-    )
-  }
+  const unpaid = await paymentRequired(ctx.env, auth.user)
+  if (unpaid) return unpaid
 
   const startedAt = Date.now()
 

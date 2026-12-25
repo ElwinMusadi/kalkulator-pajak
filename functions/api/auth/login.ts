@@ -1,9 +1,12 @@
 /**
  * POST /api/auth/login — publik (tanpa sesi), tetap melalui CSRF middleware.
- * Respons 200: AuthMeResponse + Set-Cookie sesi.
+ * Respons 200: AuthMeResponse + Set-Cookie sesi. Aplikasi Android menerima
+ * token di body (AppLoginResponse) dan tidak pernah cookie.
  */
 
+import type { AppLoginResponse } from "../../../src/types/app.ts"
 import type { AuthMeResponse } from "../../../src/types/auth.ts"
+import { APP_DEVICE_LABEL, readAppClient, readBearerToken } from "../../../server/app/client.ts"
 import {
   INVALID_CREDENTIALS_MESSAGE,
   SESSION_ACTIVE_ELSEWHERE_MESSAGE,
@@ -25,9 +28,12 @@ export const onRequestPost: AppFunction = async (ctx) => {
     return errorResponse(400, "VALIDATION_ERROR", "Username dan password wajib diisi.")
   }
 
+  const app = readAppClient(ctx.request)
   const result = await login(ctx.env.DB, input, {
-    deviceLabel: deviceLabelFromUserAgent(ctx.request.headers.get("User-Agent")),
-    previousToken: readSessionToken(ctx.request),
+    deviceLabel: app
+      ? APP_DEVICE_LABEL
+      : deviceLabelFromUserAgent(ctx.request.headers.get("User-Agent")),
+    previousToken: app ? readBearerToken(ctx.request) : readSessionToken(ctx.request),
   })
 
   switch (result.kind) {
@@ -43,6 +49,9 @@ export const onRequestPost: AppFunction = async (ctx) => {
       const payload: AuthMeResponse = {
         user: result.user,
         billing: await billingStatus(ctx.env, result.user),
+      }
+      if (app) {
+        return jsonResponse({ ...payload, token: result.token } satisfies AppLoginResponse)
       }
       return jsonResponse(payload, 200, { "Set-Cookie": result.setCookie })
     }
