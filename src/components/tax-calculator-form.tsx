@@ -436,6 +436,11 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
     skipLookupRecalculationRef.current = true;
     hasCalculated.current = false;
 
+    // Di HP, keyboard menutupi data dan total yang baru muncul. Dilepas sebelum
+    // modal plat kuning terbuka, agar fokus (dan keyboard) tidak kembali ke Nopol
+    // saat modal ditutup. Desktop tetap fokus untuk mengetik Nopol berikutnya.
+    if (window.matchMedia("(pointer: coarse)").matches) nopolInputRef.current?.blur();
+
     const jenisNormal = normalizeJenis(vehicleData.jenis);
     const stnkDate = isoToDate(vehicleData.jatuhTempoStnk);
     const pajakDate = isoToDate(vehicleData.jatuhTempoPajak);
