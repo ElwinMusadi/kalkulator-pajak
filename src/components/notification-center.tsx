@@ -29,6 +29,7 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogPresence,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useOnlineStatus } from "@/hooks/use-online-status";
@@ -47,7 +48,6 @@ import {
   detectPushAvailability,
   disablePush,
   enablePush,
-  getDeviceSubscription,
   hasUnread,
   notificationPromptKind,
   pushApi,
@@ -432,10 +432,11 @@ export function NotificationCenterProvider({
         setDeviceMessage("Aplikasi belum siap menerima notifikasi. Muat ulang halaman, lalu coba lagi.");
       }
     } catch (error) {
+      // Langganan di peramban saja belum cukup: tanpa pendaftaran di server,
+      // pengumuman tidak pernah dikirim ke perangkat ini.
       setDeviceMessage(errorMessage(error, "Notifikasi gagal diaktifkan. Coba lagi."));
-      const active = Boolean(await getDeviceSubscription().catch(() => null));
-      deviceRef.current = { checked: true, active };
-      setDeviceActive(active);
+      deviceRef.current = { checked: true, active: false };
+      setDeviceActive(false);
     } finally {
       setDeviceBusy(false);
     }
@@ -499,24 +500,26 @@ export function NotificationCenterProvider({
         </DialogContent>
       </Dialog>
 
-      {(updateRequired || info) && (
-        <OpeningModal
-          announcements={unreadList}
-          prompt={info?.prompt ?? null}
-          updateStatus={updateStatus}
-          permission={permission}
-          deviceActive={deviceActive}
-          deviceBusy={deviceBusy}
-          deviceMessage={deviceMessage}
-          onEnable={() => void handleEnable()}
-          onUpdate={handleUpdate}
-          onDismiss={closeInfo}
-          onShowAll={() => {
-            closeInfo();
-            setOpen(true);
-          }}
-        />
-      )}
+      <DialogPresence>
+        {updateRequired || info ? (
+          <OpeningModal
+            announcements={unreadList}
+            prompt={info?.prompt ?? null}
+            updateStatus={updateStatus}
+            permission={permission}
+            deviceActive={deviceActive}
+            deviceBusy={deviceBusy}
+            deviceMessage={deviceMessage}
+            onEnable={() => void handleEnable()}
+            onUpdate={handleUpdate}
+            onDismiss={closeInfo}
+            onShowAll={() => {
+              closeInfo();
+              setOpen(true);
+            }}
+          />
+        ) : null}
+      </DialogPresence>
     </NotificationCenterContext.Provider>
   );
 }

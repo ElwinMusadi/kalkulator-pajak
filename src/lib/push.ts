@@ -156,15 +156,21 @@ export async function enablePush(publicKey: string): Promise<EnablePushResult> {
   return "enabled"
 }
 
-/** Mematikan notifikasi di perangkat ini (server dan peramban). */
+/**
+ * Mematikan notifikasi di perangkat ini (server dan peramban). Salah satu yang
+ * berhasil sudah cukup: tanpa keduanya notifikasi tidak lagi sampai, dan server
+ * membuang alamat yang mati pada pengiriman berikutnya.
+ */
 export async function disablePush(): Promise<void> {
   const subscription = await getDeviceSubscription()
   if (!subscription) return
   try {
     await pushApi.unsubscribe(subscription.endpoint)
-  } finally {
-    await subscription.unsubscribe().catch(() => false)
+  } catch (error) {
+    if (!(await subscription.unsubscribe().catch(() => false))) throw error
+    return
   }
+  await subscription.unsubscribe().catch(() => false)
 }
 
 /**

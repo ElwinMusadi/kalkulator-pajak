@@ -7,6 +7,8 @@ import assert from "node:assert/strict"
 import {
   base64UrlToBytes,
   detectPushAvailability,
+  disablePush,
+  enablePush,
   hasUnread,
   NOTIFICATION_PROMPT_SNOOZE_MS,
   notificationPromptKind,
@@ -174,6 +176,55 @@ function full(overrides: Partial<PushEnvironment>): PushEnvironment {
   if (original) Object.defineProperty(globalThis, "localStorage", original)
   else Reflect.deleteProperty(globalThis, "localStorage")
   pass("Penundaan ajakan: tiga hari, tersimpan lokal, aman tanpa penyimpanan")
+}
+
+// Mengaktifkan dan mematikan: peramban dan server bisa berhasil sendiri-sendiri.
+{
+  const KEY = "BAAA"
+  let serverOk = true
+  let browserOk = true
+  let subscribed = false
+  const subscription = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/uji",
+    options: { applicationServerKey: base64UrlToBytes(KEY).buffer },
+    toJSON: () => ({ keys: { p256dh: "p", auth: "a" } }),
+    unsubscribe: async () => {
+      if (browserOk) subscribed = false
+      return browserOk
+    },
+  }
+  const pushManager = {
+    getSubscription: async () => (subscribed ? subscription : null),
+    subscribe: async () => {
+      subscribed = true
+      return subscription
+    },
+  }
+  const globals = {
+    navigator: { serviceWorker: { getRegistration: async () => ({ pushManager }) } },
+    Notification: { requestPermission: async () => "granted" },
+    fetch: async () => new Response(null, { status: serverOk ? 204 : 503 }),
+  }
+  for (const [name, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+  }
+
+  serverOk = false
+  await assert.rejects(enablePush(KEY), "server menolak: tidak boleh dianggap aktif")
+  assert.equal(subscribed, true, "langganan peramban tetap ada untuk dicoba lagi")
+  serverOk = true
+  assert.equal(await enablePush(KEY), "enabled", "coba lagi berhasil")
+
+  serverOk = false
+  await disablePush()
+  assert.equal(subscribed, false, "server gagal, tetapi peramban sudah berhenti: dianggap mati")
+
+  subscribed = true
+  browserOk = false
+  await assert.rejects(disablePush(), "keduanya gagal: notifikasi masih bisa sampai")
+  serverOk = true
+  await disablePush()
+  pass("aktif hanya bila server mendaftar; mati bila salah satu berhasil")
 }
 
 console.log("\nSemua push client tests: PASS ✓\n")

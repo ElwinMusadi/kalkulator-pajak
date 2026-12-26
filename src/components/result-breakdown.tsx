@@ -77,7 +77,7 @@ export function ResultBreakdown({ result }: ResultBreakdownProps) {
                   aria-hidden="true"
                   className="size-1 shrink-0 rounded-full bg-muted-foreground/40"
                 />
-                <span className="min-w-0 flex-1 truncate text-[11px] leading-none text-muted-foreground">
+                <span className="min-w-0 flex-1 truncate text-[11px] leading-tight text-muted-foreground">
                   {tile.hint}
                 </span>
                 <ChevronDown

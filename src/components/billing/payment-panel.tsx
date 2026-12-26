@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, CircleCheck, HeartHandshake, X } from "lucide-react";
 import { QrisCheckout } from "@/components/billing/qris-checkout";
 import { Button } from "@/components/ui/button";
@@ -133,7 +133,10 @@ export function PaymentReminder({ billing }: { billing: BillingStatus }) {
   );
 }
 
-/** Konfirmasi setelah pembayaran masuk. */
+/**
+ * Konfirmasi setelah pembayaran masuk. Tampil di atas halaman, sedangkan
+ * pengguna baru saja melihat kode QR di bawah: gulir ke kartunya.
+ */
 export function PaymentReceived({
   dueOn,
   onClose,
@@ -141,8 +144,12 @@ export function PaymentReceived({
   dueOn: string;
   onClose: () => void;
 }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => cardRef.current?.scrollIntoView({ block: "center" }), []);
+
   return (
     <div
+      ref={cardRef}
       role="status"
       data-payment="received"
       className="surface-card relative flex items-start gap-3 py-4 pl-5 pr-12 sm:pl-6"

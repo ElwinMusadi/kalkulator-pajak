@@ -366,6 +366,10 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
     [onResult],
   );
 
+  // Isian hilang saat form ditutup (Kelola User, layar bayar, maintenance),
+  // jadi hasilnya ikut ditarik agar total lama tidak tampil di atas form kosong.
+  useEffect(() => () => onResult(null), [onResult]);
+
   useEffect(() => {
     lookupInputRef.current = { tanggalBayar, biayaLayanan };
   }, [tanggalBayar, biayaLayanan]);

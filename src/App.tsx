@@ -91,8 +91,6 @@ function AuthenticatedApp({ maintenance }: { maintenance: MaintenanceInfo | null
     setSeenState(billingState);
     const wasBilled = seenState === "due" || seenState === "reminder";
     setPaidDueOn(wasBilled && billing?.state === "paid" ? billing.dueOn : null);
-    // Form kosong setelah layar bayar, jadi hasil lama ikut dibersihkan.
-    if (locked) setResult(null);
   }
   const showResult =
     view === "calculator" && canUseCalculator && !maintenance && !locked && result;

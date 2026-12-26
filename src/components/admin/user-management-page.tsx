@@ -30,6 +30,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { DialogPresence } from "@/components/ui/dialog"
 import {
   Empty,
   EmptyContent,
@@ -738,20 +739,21 @@ export function UserManagementPage() {
         </CardContent>
       </Card>
 
-      {dialog?.kind === "create" && (
-        <CreateUserDialog
-          onClose={() => setDialog(null)}
-          onDone={(message) => handleDone(message, false)}
-        />
-      )}
-      {dialog && dialog.kind !== "create" && (
-        <UserDialog
-          dialog={dialog}
-          isSelf={dialog.user.id === currentUser.id}
-          onClose={() => setDialog(null)}
-          onDone={(message) => handleDone(message, dialog.user.id === currentUser.id)}
-        />
-      )}
+      <DialogPresence>
+        {dialog === null ? null : dialog.kind === "create" ? (
+          <CreateUserDialog
+            onClose={() => setDialog(null)}
+            onDone={(message) => handleDone(message, false)}
+          />
+        ) : (
+          <UserDialog
+            dialog={dialog}
+            isSelf={dialog.user.id === currentUser.id}
+            onClose={() => setDialog(null)}
+            onDone={(message) => handleDone(message, dialog.user.id === currentUser.id)}
+          />
+        )}
+      </DialogPresence>
     </section>
   )
 }

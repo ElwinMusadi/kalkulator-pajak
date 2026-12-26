@@ -64,11 +64,11 @@ export function DatePickerField({
               `hover:[&_span]` pada varian), jadi tidak dikunci di sini.
             */}
             {value ? (
-              <span className="numeric min-w-0 truncate text-sm font-medium leading-none text-foreground">
+              <span className="numeric min-w-0 truncate text-sm font-medium text-foreground">
                 {format(value, "dd/MM/yyyy")}
               </span>
             ) : (
-              <span className="min-w-0 truncate text-sm leading-none text-muted-foreground">
+              <span className="min-w-0 truncate text-sm text-muted-foreground">
                 {placeholder}
               </span>
             )}
