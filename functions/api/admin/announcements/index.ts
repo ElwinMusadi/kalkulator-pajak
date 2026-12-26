@@ -3,7 +3,7 @@
  *
  * Admin menyimpan pengumuman dan mengirim gelombang push pertama. Bila
  * `delivery.nextAfter` tidak null, lanjutkan lewat POST …/[id]/send.
- * Tanpa kunci VAPID pengumuman tetap tersimpan (tampil di aplikasi).
+ * Tanpa kunci pengirim pengumuman tetap tersimpan (tampil di aplikasi).
  */
 
 import { requireAdmin } from "../../../../server/auth/admin-route.ts"
@@ -12,7 +12,7 @@ import { jsonResponse, logEvent, readJsonObject, validationError } from "../../.
 import {
   createAnnouncement,
   deliverBatch,
-  loadVapidKeys,
+  loadPushSenders,
   parseAnnouncementInput,
 } from "../../../../server/push/store.ts"
 import type { AppFunction } from "../../../../server/types.ts"
@@ -29,9 +29,9 @@ export const onRequestPost: AppFunction = async (ctx) => {
 
   const now = clock.now()
   const announcement = await createAnnouncement(ctx.env.DB, admin, input.value, toIso(now))
-  const keys = await loadVapidKeys(ctx.env)
-  const delivery = keys
-    ? await deliverBatch(ctx.env.DB, keys, announcement, "", now)
+  const senders = await loadPushSenders(ctx.env)
+  const delivery = senders
+    ? await deliverBatch(ctx.env.DB, senders, announcement, "", now)
     : { sent: 0, failed: 0, removed: 0, nextAfter: null }
 
   logEvent("info", "announcement_created", {

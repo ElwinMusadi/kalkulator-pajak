@@ -16,7 +16,7 @@ import {
   readJsonObject,
   validationError,
 } from "../../../../../server/http.ts"
-import { deliverBatch, getAnnouncement, loadVapidKeys } from "../../../../../server/push/store.ts"
+import { deliverBatch, getAnnouncement, loadPushSenders } from "../../../../../server/push/store.ts"
 import type { AppFunction } from "../../../../../server/types.ts"
 import type { AnnouncementSendResponse } from "../../../../../src/types/push.ts"
 
@@ -33,10 +33,10 @@ export const onRequestPost: AppFunction = async (ctx) => {
   const after = body.value.after
   if (typeof after !== "string" || !isValidId(after)) return validationError("Kursor pengiriman tidak valid.")
 
-  const keys = await loadVapidKeys(ctx.env)
-  if (!keys) return errorResponse(503, "PUSH_NOT_CONFIGURED", "Notifikasi belum diaktifkan di server.")
+  const senders = await loadPushSenders(ctx.env)
+  if (!senders) return errorResponse(503, "PUSH_NOT_CONFIGURED", "Notifikasi belum diaktifkan di server.")
 
-  const delivery = await deliverBatch(ctx.env.DB, keys, announcement, after, clock.now())
+  const delivery = await deliverBatch(ctx.env.DB, senders, announcement, after, clock.now())
   logEvent("info", "announcement_sent", {
     actorUserId: admin.user.id,
     announcementId: announcement.id,

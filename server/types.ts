@@ -36,6 +36,11 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string
   VAPID_SUBJECT?: string
   /**
+   * Notifikasi aplikasi Android: isi utuh berkas JSON akun layanan Firebase
+   * (secret Pages). Tanpa ini aplikasi tidak menawarkan notifikasi.
+   */
+  FCM_SERVICE_ACCOUNT?: string
+  /**
    * Langganan bulanan. `SUBSCRIPTION_START_DATE` ('YYYY-MM-DD', tanggal terkunci
    * paling awal) adalah sakelarnya: kosong = seluruh fitur nonaktif. QRIS dibuat
    * lewat Midtrans; bila `MIDTRANS_SERVER_KEY` (production) kosong, dipakai

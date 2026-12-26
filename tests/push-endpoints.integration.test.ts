@@ -1,9 +1,10 @@
 /**
- * Integration test notifikasi Web Push dan pengumuman dengan D1 nyata
+ * Integration test notifikasi (Web Push dan aplikasi Android) dan pengumuman dengan D1 nyata
  * (Miniflare) dan rantai middleware `/api` → route seperti Cloudflare Pages.
  */
 
 import assert from "node:assert/strict"
+import { generateKeyPairSync } from "node:crypto"
 import { readFile, readdir } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -51,12 +52,15 @@ let env: Record<string, unknown> = {}
 async function api(
   method: string,
   pathname: string,
-  options: { body?: unknown; token?: string; origin?: string | null } = {},
+  options: { body?: unknown; token?: string; origin?: string | null; app?: boolean } = {},
 ): Promise<Response> {
   const url = new URL(pathname, ORIGIN)
   const headers = new Headers({ "User-Agent": UA_ANDROID })
-  if (options.token) headers.set("Cookie", `__Host-kp_session=${options.token}`)
-  const origin = options.origin === undefined ? (method === "GET" ? null : ORIGIN) : options.origin
+  if (options.app) {
+    headers.set("X-KP-Client", "android/5")
+    headers.set("Authorization", `Bearer ${options.token}`)
+  } else if (options.token) headers.set("Cookie", `__Host-kp_session=${options.token}`)
+  const origin = options.origin === undefined ? (method === "GET" || options.app ? null : ORIGIN) : options.origin
   if (origin) headers.set("Origin", origin)
   let body: string | undefined
   if (options.body !== undefined) {
@@ -141,6 +145,21 @@ const originalFetch = globalThis.fetch
 /** Respons push service per endpoint; endpoint lain diteruskan (Miniflare). */
 const pushReplies = new Map<string, number>()
 const pushCalls: Array<{ url: string; headers: Headers }> = []
+/** Pesan ke aplikasi Android dan jawaban Firebase per token perangkat. */
+const appCalls: Array<{ token: string; data: Record<string, string> }> = []
+const appReplies = new Map<string, { status: number; errorCode: string }>()
+let googleStatus = 200
+
+function firebase(url: string, init?: RequestInit): Response {
+  if (url === "https://oauth2.googleapis.com/token") {
+    return Response.json(googleStatus === 200 ? { access_token: "ya29.uji" } : {}, { status: googleStatus })
+  }
+  assert.equal(url, "https://fcm.googleapis.com/v1/projects/kalkulator-uji/messages:send")
+  const { message } = JSON.parse(String(init?.body)) as { message: { token: string; data: Record<string, string> } }
+  appCalls.push(message)
+  const failure = appReplies.get(message.token)
+  return Response.json(failure ? { error: { details: [failure] } } : {}, { status: failure?.status ?? 200 })
+}
 
 console.log("Menjalankan push & pengumuman integration tests (Miniflare D1)...\n")
 
@@ -150,6 +169,7 @@ try {
 
   globalThis.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input)
+    if (/^https:\/\/(oauth2\.googleapis\.com|fcm\.googleapis\.com\/v1)\//.test(url)) return firebase(url, init)
     if (!/^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com)\//.test(url)) {
       return originalFetch(input, init)
     }
@@ -195,7 +215,7 @@ try {
   {
     assert.equal((await api("GET", "/api/push/config")).status, 401, "tanpa sesi")
     const config = await json<PushConfigResponse>(await api("GET", "/api/push/config", { token: petugas }))
-    assert.deepEqual(config, { enabled: false, publicKey: null })
+    assert.deepEqual(config, { enabled: false, publicKey: null, appEnabled: false })
     const sub = await fakeSubscription("https://fcm.googleapis.com/fcm/send/tanpa-vapid")
     const refused = await api("POST", "/api/push/subscriptions", { token: petugas, body: sub })
     assert.equal(refused.status, 503)
@@ -491,6 +511,95 @@ try {
       "gelombang lanjutan untuk pengumuman terhapus",
     )
     pass("Hapus pengumuman: hanya Admin, CSRF, hilang dari riwayat semua user, audit, hapus ulang 404")
+  }
+
+  // 8. Aplikasi Android: token Firebase di tabel yang sama dengan langganan PWA
+  {
+    await db.prepare("DELETE FROM push_subscriptions").run()
+    const tokenHp = (name: string) => `${name}:APA91b${"x".repeat(134)}`
+    const appPost = (token: string, body: unknown) => api("POST", "/api/push/subscriptions", { token, body, app: true })
+    const announce = async (title: string) =>
+      (await json<AnnouncementSendResponse>(
+        await api("POST", "/api/admin/announcements", { token: admin, body: { title, body: "Isi pengumuman." } }),
+      )).delivery
+
+    const refused = await appPost(petugas, { token: tokenHp("petugas") })
+    assert.equal(refused.status, 503, "Firebase belum dipasang")
+    assert.equal((await json(refused)).code, "PUSH_NOT_CONFIGURED")
+
+    env.FCM_SERVICE_ACCOUNT = "bukan json"
+    assert.equal((await json<PushConfigResponse>(await api("GET", "/api/push/config", { token: petugas }))).appEnabled, false)
+    env.FCM_SERVICE_ACCOUNT = JSON.stringify({
+      project_id: "kalkulator-uji",
+      client_email: "uji@kalkulator-uji.iam.gserviceaccount.com",
+      private_key: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }),
+    })
+    const config = await json<PushConfigResponse>(await api("GET", "/api/push/config", { token: petugas, app: true }))
+    assert.equal(config.appEnabled, true)
+
+    for (const [label, body] of [
+      ["tanpa token", {}],
+      ["terlalu pendek", { token: "abc" }],
+      ["karakter asing", { token: `${tokenHp("x")}/../` }],
+      ["langganan PWA", await fakeSubscription("https://fcm.googleapis.com/fcm/send/x")],
+    ] as const) {
+      assert.equal((await appPost(petugas, body)).status, 400, label)
+    }
+    assert.equal(
+      (await api("POST", "/api/push/subscriptions", { token: petugas, body: { token: tokenHp("x") } })).status,
+      400,
+      "browser tidak bisa mendaftarkan token aplikasi",
+    )
+
+    for (const name of ["petugas", "petugas", "bersama", "lama"]) {
+      assert.equal((await appPost(petugas, { token: tokenHp(name) })).status, 204, name)
+    }
+    assert.equal((await appPost(admin, { token: tokenHp("bersama") })).status, 204)
+    const rows = await db
+      .prepare("SELECT user_id, endpoint, p256dh, auth, device_label FROM push_subscriptions ORDER BY endpoint")
+      .all<Record<string, string>>()
+    assert.deepEqual(
+      rows.results.map((row) => [row.endpoint.split(":")[1], row.user_id]),
+      [["bersama", users[0].id], ["lama", users[1].id], ["petugas", users[1].id]],
+      "tanpa duplikat; HP bersama pindah ke user yang masuk terakhir",
+    )
+    assert.ok(rows.results.every((row) => row.device_label === "Aplikasi Android" && !row.p256dh && !row.auth))
+    pass("Aplikasi: token ditolak tanpa Firebase, divalidasi, tersimpan sekali, HP bersama milik user terakhir")
+
+    // PWA dan aplikasi menerima pengumuman yang sama dalam satu gelombang.
+    const web = await fakeSubscription("https://fcm.googleapis.com/fcm/send/petugas-pwa")
+    await api("POST", "/api/push/subscriptions", { token: petugas, body: web })
+    pushCalls.length = 0
+    appReplies.set(tokenHp("lama"), { status: 404, errorCode: "UNREGISTERED" })
+    assert.deepEqual(await announce("Campuran"), { sent: 3, failed: 0, removed: 1, nextAfter: null })
+    assert.deepEqual(pushCalls.map((call) => call.url), [web.endpoint])
+    assert.deepEqual(appCalls.map((call) => call.token).sort(), ["bersama", "lama", "petugas"].map(tokenHp))
+    const { title, body, tag } = appCalls[0].data
+    assert.deepEqual({ title, body }, { title: "Campuran", body: "Isi pengumuman." })
+    assert.match(tag, /^pengumuman-[0-9a-f-]{36}$/)
+
+    // Matikan: hanya milik sendiri.
+    const appDelete = (token: string, name: string) =>
+      api("DELETE", "/api/push/subscriptions", { token, body: { token: tokenHp(name) }, app: true })
+    const count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first<{ n: number }>())?.n
+    assert.equal((await appDelete(petugas, "bersama")).status, 204)
+    assert.equal(await count(), 3, "milik admin tidak terhapus")
+    assert.equal((await appDelete(admin, "bersama")).status, 204)
+    assert.equal(await count(), 2)
+    assert.equal((await api("DELETE", "/api/push/subscriptions", { token: admin, body: {}, app: true })).status, 400)
+
+    // Satu jalur bermasalah tidak menghentikan jalur lain dan tidak menghapus perangkat.
+    env.FCM_SERVICE_ACCOUNT = `${env.FCM_SERVICE_ACCOUNT} `.replace("uji@", "dicabut@")
+    googleStatus = 401
+    const galat = console.error
+    console.error = () => undefined
+    assert.deepEqual(await announce("Kunci dicabut"), { sent: 1, failed: 1, removed: 0, nextAfter: null })
+    console.error = galat
+    googleStatus = 200
+    delete env.VAPID_PRIVATE_KEY
+    assert.deepEqual(await announce("Hanya aplikasi"), { sent: 1, failed: 1, removed: 0, nextAfter: null })
+    assert.equal(await count(), 2)
+    pass("Aplikasi: terkirim bersama PWA, token mati dibuang, matikan hanya milik sendiri, gangguan satu jalur terpisah")
   }
 } finally {
   console.info = silenced.info

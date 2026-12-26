@@ -1,7 +1,9 @@
 /**
- * Penyimpanan langganan Web Push dan pengumuman di D1, serta pengiriman
- * pengumuman per gelombang.
+ * Penyimpanan perangkat penerima notifikasi (PWA dan aplikasi Android) dan
+ * pengumuman di D1, serta pengiriman pengumuman per gelombang.
  */
+
+import { APP_DEVICE_LABEL } from "../app/client.ts"
 
 import { deviceLabelFromUserAgent } from "../auth/device.ts"
 import { auditStatement } from "../auth/audit.ts"
@@ -14,18 +16,21 @@ import {
   type AnnouncementDelivery,
   type PushPayload,
 } from "../../src/types/push.ts"
+import { fcmAccessToken, importFcmAccount, sendFcm, type FcmAccount } from "./fcm.ts"
 import {
   base64UrlDecode,
   importVapidKeys,
   isUncompressedP256Point,
   MAX_PAYLOAD_BYTES,
+  type PushOutcome,
   sendWebPush,
   type VapidKeys,
 } from "./web-push.ts"
 
 /**
  * Perangkat per gelombang. Pages Functions (Workers gratis) membatasi 50
- * subrequest per permintaan; sisanya dikirim lewat …/[id]/send.
+ * subrequest per permintaan (termasuk satu untuk token akses Google); sisanya
+ * dikirim lewat …/[id]/send.
  */
 export const PUSH_BATCH_SIZE = 40
 
@@ -39,8 +44,15 @@ const PUSH_SERVICE_HOSTS = [
 
 const MAX_ENDPOINT_LENGTH = 1024
 
+/**
+ * Aplikasi Android menempati tabel yang sama dengan PWA: `endpoint` berisi
+ * awalan ini + token FCM, sedangkan `p256dh` dan `auth` kosong.
+ */
+const APP_ENDPOINT_PREFIX = "fcm:"
+const APP_TOKEN_PATTERN = /^[A-Za-z0-9_:-]{64,2048}$/
+
 // ---------------------------------------------------------------------------
-// Konfigurasi VAPID
+// Kunci pengirim
 
 let cachedKeys: { source: string; keys: VapidKeys | null } | null = null
 
@@ -55,6 +67,29 @@ export async function loadVapidKeys(env: Env): Promise<VapidKeys | null> {
     cachedKeys = { source, keys: await importVapidKeys(pub, priv, subject) }
   }
   return cachedKeys.keys
+}
+
+let cachedAccount: { source: string; account: FcmAccount | null } | null = null
+
+/** Akun layanan Firebase dari env; null bila belum dipasang atau tidak valid. */
+export async function loadFcmAccount(env: Env): Promise<FcmAccount | null> {
+  const source = env.FCM_SERVICE_ACCOUNT?.trim() ?? ""
+  if (!source) return null
+  if (cachedAccount?.source !== source) cachedAccount = { source, account: await importFcmAccount(source) }
+  return cachedAccount.account
+}
+
+export interface PushSenders {
+  /** Web Push untuk PWA. */
+  web: VapidKeys | null
+  /** Firebase untuk aplikasi Android. */
+  app: FcmAccount | null
+}
+
+/** null bila tidak satu pun jalur notifikasi terpasang di server. */
+export async function loadPushSenders(env: Env): Promise<PushSenders | null> {
+  const [web, app] = await Promise.all([loadVapidKeys(env), loadFcmAccount(env)])
+  return web || app ? { web, app } : null
 }
 
 // ---------------------------------------------------------------------------
@@ -99,6 +134,14 @@ export function parseSubscriptionInput(body: Record<string, unknown>): Parsed<Su
     return { ok: false, message: "Kunci notifikasi perangkat tidak valid." }
   }
   return { ok: true, value: { endpoint: body.endpoint, p256dh, auth } }
+}
+
+/** Token notifikasi dari aplikasi Android, dalam bentuk baris langganan. */
+export function parseAppSubscriptionInput(body: Record<string, unknown>): Parsed<SubscriptionInput> {
+  if (typeof body.token !== "string" || !APP_TOKEN_PATTERN.test(body.token)) {
+    return { ok: false, message: "Alamat notifikasi perangkat tidak dikenali." }
+  }
+  return { ok: true, value: { endpoint: APP_ENDPOINT_PREFIX + body.token, p256dh: "", auth: "" } }
 }
 
 function cleanText(value: unknown): string | null {
@@ -158,7 +201,7 @@ export async function upsertSubscription(
       input.endpoint,
       input.p256dh,
       input.auth,
-      deviceLabelFromUserAgent(userAgent),
+      input.endpoint.startsWith(APP_ENDPOINT_PREFIX) ? APP_DEVICE_LABEL : deviceLabelFromUserAgent(userAgent),
       nowIso,
     )
     .run()
@@ -276,13 +319,17 @@ export async function deleteAnnouncement(
   return (deleted?.meta.changes ?? 0) > 0
 }
 
-export function announcementPayload(announcement: Announcement): Uint8Array {
-  const payload: PushPayload = {
+function pushPayload(announcement: Announcement): PushPayload {
+  return {
     title: announcement.title,
     body: announcement.body,
     tag: `pengumuman-${announcement.id}`,
     url: "/?pengumuman=1",
   }
+}
+
+export function announcementPayload(announcement: Announcement): Uint8Array {
+  const payload = pushPayload(announcement)
   const bytes = new TextEncoder().encode(JSON.stringify(payload))
   if (bytes.length > MAX_PAYLOAD_BYTES) throw new Error("Payload pengumuman terlalu besar.")
   return bytes
@@ -297,11 +344,11 @@ interface SubscriptionRow {
 
 /**
  * Mengirim satu gelombang (maks. PUSH_BATCH_SIZE perangkat milik user aktif,
- * urut id setelah `after`). Langganan kedaluwarsa (404/410) dihapus.
+ * urut id setelah `after`). Perangkat yang sudah tidak terdaftar dihapus.
  */
 export async function deliverBatch(
   db: D1Database,
-  keys: VapidKeys,
+  senders: PushSenders,
   announcement: Announcement,
   after: string,
   nowMs: number,
@@ -320,8 +367,20 @@ export async function deliverBatch(
   const payload = announcementPayload(announcement)
   const nowSeconds = Math.floor(nowMs / 1000)
 
+  const isApp = (row: SubscriptionRow) => row.endpoint.startsWith(APP_ENDPOINT_PREFIX)
+  const accessToken =
+    senders.app && batch.some(isApp) ? await fcmAccessToken(senders.app, nowSeconds, fetchImpl) : null
+  const { title, body, tag } = pushPayload(announcement)
+  const notSent: PushOutcome = { kind: "failed", status: null }
+
   const outcomes = await Promise.all(
-    batch.map((row) => sendWebPush(row, payload, keys, nowSeconds, fetchImpl)),
+    batch.map((row) => {
+      if (!isApp(row)) return senders.web ? sendWebPush(row, payload, senders.web, nowSeconds, fetchImpl) : notSent
+      const token = row.endpoint.slice(APP_ENDPOINT_PREFIX.length)
+      return senders.app && accessToken
+        ? sendFcm(token, { title, body, tag }, senders.app, accessToken, fetchImpl)
+        : notSent
+    }),
   )
 
   const sentIds = batch.filter((_, i) => outcomes[i].kind === "sent").map((row) => row.id)

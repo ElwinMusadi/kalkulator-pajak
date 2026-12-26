@@ -8,12 +8,20 @@ export interface PushConfigResponse {
   enabled: boolean
   /** Kunci publik VAPID (base64url) untuk PushManager.subscribe. */
   publicKey: string | null
+  /** Notifikasi aplikasi Android (Firebase) sudah dipasang di server; tidak dibaca PWA. */
+  appEnabled?: boolean
 }
 
 /** POST /api/push/subscriptions — sama dengan PushSubscription.toJSON(). */
 export interface PushSubscriptionRequest {
   endpoint: string
   keys: { p256dh: string; auth: string }
+}
+
+/** POST dan DELETE /api/push/subscriptions dari aplikasi Android. */
+export interface AppPushSubscriptionRequest {
+  /** Token Firebase Cloud Messaging perangkat. */
+  token: string
 }
 
 /** DELETE /api/push/subscriptions */
