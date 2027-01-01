@@ -1,5 +1,6 @@
-import { Wrench } from "lucide-react";
+import { FlaskConical, Wrench } from "lucide-react";
 import { DeviceNotificationPanel } from "@/components/notification-center";
+import { Button } from "@/components/ui/button";
 import { formatTanggalPergub } from "@/lib/pergub";
 import type { MaintenanceInfo } from "@/lib/maintenance";
 
@@ -9,10 +10,11 @@ import type { MaintenanceInfo } from "@/lib/maintenance";
  */
 export function MaintenancePanel({
   info,
-  isAdmin,
+  onTest,
 }: {
   info: MaintenanceInfo;
-  isAdmin: boolean;
+  /** Hanya Admin: menonaktifkan maintenance di perangkat ini. */
+  onTest?: () => void;
 }) {
   return (
     <section
@@ -50,12 +52,64 @@ export function MaintenancePanel({
 
       <DeviceNotificationPanel />
 
-      {isAdmin && (
-        <p className="text-[13px] leading-relaxed text-muted-foreground">
-          Sebagai Admin, Anda tetap dapat membuka Kelola User dan mengirim pengumuman
-          lewat tombol lonceng.
-        </p>
+      {onTest && (
+        <div className="flex w-full flex-col items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="w-full sm:w-auto"
+            onClick={onTest}
+          >
+            <FlaskConical aria-hidden="true" />
+            Nonaktifkan maintenance
+          </Button>
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
+            Khusus Admin, untuk uji coba. Kalkulator hanya terbuka untuk Anda di perangkat
+            ini; Petugas tetap melihat halaman maintenance.
+          </p>
+        </div>
       )}
+    </section>
+  );
+}
+
+/** Selalu tampil di atas kalkulator selama Admin menguji di masa maintenance. */
+export function MaintenanceTestBanner({
+  info,
+  onEnd,
+}: {
+  info: MaintenanceInfo;
+  onEnd: () => void;
+}) {
+  return (
+    <section
+      aria-labelledby="uji-coba-title"
+      data-maintenance="test"
+      className="surface-card flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:px-6"
+    >
+      <span
+        aria-hidden="true"
+        className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-navy-900 text-gold-500 sm:flex"
+      >
+        <FlaskConical className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2
+          id="uji-coba-title"
+          className="text-[15px] font-bold leading-snug text-foreground"
+        >
+          Uji coba: maintenance dinonaktifkan
+        </h2>
+        <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
+          Hanya Anda yang melihat kalkulator. Tanggal bayar setelah{" "}
+          {formatTanggalPergub(info.aturanTerakhir.sampai)} dihitung dengan{" "}
+          {info.aturanTerakhir.shortLabel}, jadi jangan dipakai untuk penetapan.
+        </p>
+      </div>
+      <Button type="button" variant="outline" className="shrink-0" onClick={onEnd}>
+        Aktifkan maintenance
+      </Button>
     </section>
   );
 }

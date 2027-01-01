@@ -144,7 +144,9 @@ export function calculateTax(input: TaxCalculatorInput): TaxCalculationResult {
 
   // Di luar masa berlaku Pergub tidak ada dasar perhitungan; pemanggil (form)
   // wajib memeriksa resolvePergub lebih dulu dan tidak menampilkan hasil.
-  const pergub = input.pergub ? getPergub(input.pergub) : resolvePergub(tanggalBayar)
+  const pergub = input.pergub
+    ? getPergub(input.pergub)
+    : resolvePergub(tanggalBayar, input.isUjiCoba)
   if (!pergub) {
     throw new RangeError("Tanggal pembayaran di luar masa berlaku Pergub keringanan PKB.")
   }
@@ -327,6 +329,7 @@ export function calculateTax(input: TaxCalculatorInput): TaxCalculationResult {
 
   return {
     pergub: pergub.id,
+    isUjiCoba: input.isUjiCoba === true && resolvePergub(tanggalBayar) === null,
     pkbBerjalan,
     pkbDiscount,
     diskonPaymentOnline: diskonOnlinePersen / 100,

@@ -75,11 +75,17 @@ export function getPergub(id: PergubId): PergubRule {
   return rule
 }
 
-/** Aturan yang berlaku pada tanggal bayar; null bila di luar masa berlaku. */
-export function resolvePergub(tanggalBayar: Date): PergubRule | null {
+/**
+ * Aturan yang berlaku pada tanggal bayar; null bila di luar masa berlaku.
+ * `ujiCoba` (Admin selama maintenance): tanggal setelah semua Pergub berakhir
+ * dihitung dengan Pergub terbaru.
+ */
+export function resolvePergub(tanggalBayar: Date, ujiCoba = false): PergubRule | null {
   if (!isValid(tanggalBayar)) return null
   const hari = format(tanggalBayar, "yyyy-MM-dd")
-  return PERGUB_RULES.find((r) => hari >= r.mulai && hari <= r.sampai) ?? null
+  const berlaku = PERGUB_RULES.find((r) => hari >= r.mulai && hari <= r.sampai)
+  if (berlaku) return berlaku
+  return ujiCoba && hari > PERGUB_TERBARU.sampai ? PERGUB_TERBARU : null
 }
 
 /** Toggle wilayah gempa hanya relevan bila Pergub membedakan diskon tunggakannya. */

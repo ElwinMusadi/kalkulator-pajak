@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { LoaderCircle, RefreshCw } from "lucide-react"
+import { RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { UpdateProgress } from "@/components/update-progress"
 import { usePwaUpdate } from "@/hooks/use-pwa"
 import { useOnlineStatus } from "@/hooks/use-online-status"
 import {
@@ -108,29 +109,30 @@ export function PwaUpdateNotice() {
               </span>
               <div className="min-w-0 flex-1">
                 <h2 id="pwa-update-title" className="text-sm font-semibold text-foreground">
-                  Versi Baru Tersedia
+                  {applying ? "Memperbarui aplikasi" : "Versi Baru Tersedia"}
                 </h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                  Perbarui untuk memakai versi terbaru sebelum menghitung. Isian yang belum
-                  disimpan akan direset.
-                </p>
-                <div className="mt-2.5">
-                  <Button
-                    ref={applyRef}
-                    type="button"
-                    size="sm"
-                    onClick={applyUpdate}
-                    disabled={applying || !online}
-                    aria-busy={applying || undefined}
-                  >
-                    {applying ? (
-                      <LoaderCircle className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <RefreshCw aria-hidden="true" />
-                    )}
-                    {applying ? "Memperbarui…" : "Perbarui"}
-                  </Button>
-                </div>
+                {applying ? (
+                  <UpdateProgress className="mt-3" />
+                ) : (
+                  <>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                      Perbarui untuk memakai versi terbaru sebelum menghitung. Isian yang belum
+                      disimpan akan direset.
+                    </p>
+                    <div className="mt-2.5">
+                      <Button
+                        ref={applyRef}
+                        type="button"
+                        size="sm"
+                        onClick={applyUpdate}
+                        disabled={!online}
+                      >
+                        <RefreshCw aria-hidden="true" />
+                        Perbarui
+                      </Button>
+                    </div>
+                  </>
+                )}
                 {!online && !applying && (
                   <p className="mt-1.5 text-xs text-muted-foreground">
                     Sambungkan internet untuk memperbarui.

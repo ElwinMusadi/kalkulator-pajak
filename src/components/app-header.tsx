@@ -11,7 +11,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { VehicleDataSourceSettings } from "@/components/vehicle-data-source-settings";
-import { useMaintenance } from "@/hooks/use-maintenance";
+import { useMaintenanceMode } from "@/hooks/use-maintenance";
 import { isApiError } from "@/lib/http";
 import { PERGUB_TERBARU } from "@/lib/pergub";
 import { disablePush } from "@/lib/push";
@@ -36,9 +36,9 @@ export function AppHeader({ view, onViewChange, onError }: AppHeaderProps) {
   const { billing, logout } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const isAdmin = user.role === "admin";
-  const maintenance = useMaintenance();
+  const { maintenance, testing } = useMaintenanceMode();
   const showDataSource =
-    view === "calculator" && !maintenance && billing?.state !== "due";
+    view === "calculator" && (!maintenance || testing) && billing?.state !== "due";
   // Selama maintenance tidak ada Pergub yang berlaku untuk disebut.
   const tagline = maintenance
     ? "Penetapan PKB, Opsen, SWDKLLJ, dan PNBP"

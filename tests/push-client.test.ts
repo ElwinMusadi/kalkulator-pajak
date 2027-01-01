@@ -1,6 +1,6 @@
 /**
  * Logika notifikasi di peramban: dukungan Web Push per perangkat, decode
- * kunci VAPID, penanda pengumuman belum dibaca, dan modal pembuka.
+ * kunci VAPID, penanda pengumuman belum dibaca, dan izin wajib.
  */
 
 import assert from "node:assert/strict"
@@ -8,13 +8,9 @@ import {
   base64UrlToBytes,
   detectPushAvailability,
   disablePush,
-  enablePush,
   hasUnread,
-  NOTIFICATION_PROMPT_SNOOZE_MS,
-  notificationPromptKind,
-  readPromptSnoozedUntil,
-  shouldShowOpeningModal,
-  snoozeNotificationPrompt,
+  notificationGate,
+  subscribePush,
   type PushEnvironment,
 } from "../src/lib/push.ts"
 
@@ -107,75 +103,25 @@ function full(overrides: Partial<PushEnvironment>): PushEnvironment {
   pass("Belum dibaca: hanya bila pengumuman terbaru lebih baru dari yang terakhir dibuka")
 }
 
-// 4. Ajakan notifikasi pada modal pembuka
+// 4. Izin wajib: hanya izin yang menahan aplikasi
 {
   const base = {
-    serverEnabled: true,
+    serverEnabled: true as boolean | null,
     availability: "supported" as const,
     permission: "default" as NotificationPermission,
-    deviceActive: false,
-    snoozedUntil: 0,
-    nowMs: 1_000_000,
   }
-  assert.equal(notificationPromptKind(base), "enable", "izin belum pernah diminta")
-  assert.equal(notificationPromptKind({ ...base, serverEnabled: false }), null, "server belum siap push")
-  assert.equal(notificationPromptKind({ ...base, deviceActive: true }), null, "sudah aktif")
-  assert.equal(notificationPromptKind({ ...base, permission: "denied" }), null, "diblokir: tidak bisa diminta ulang")
-  assert.equal(notificationPromptKind({ ...base, permission: "granted" }), null, "izin ada, langganan disinkronkan diam-diam")
-  assert.equal(notificationPromptKind({ ...base, snoozedUntil: base.nowMs + 1 }), null, "masih ditunda")
-  assert.equal(notificationPromptKind({ ...base, snoozedUntil: base.nowMs }), "enable", "masa tunda habis")
+  assert.equal(notificationGate(base), "ask", "izin belum pernah diminta")
+  assert.equal(notificationGate({ ...base, permission: "denied" }), "blocked", "hanya lewat pengaturan")
+  assert.equal(notificationGate({ ...base, permission: "granted" }), "open", "sudah diizinkan")
+  assert.equal(notificationGate({ ...base, serverEnabled: null }), "checking", "tidak berkedip sebelum server menjawab")
   assert.equal(
-    notificationPromptKind({ ...base, availability: "ios-needs-install", permission: null }),
-    "ios-install",
-    "iPhone di Safari: petunjuk Layar Utama",
+    notificationGate({ ...base, serverEnabled: null, permission: "granted" }),
+    "open",
+    "yang sudah mengizinkan tidak menunggu server",
   )
-  assert.equal(notificationPromptKind({ ...base, availability: "ios-other-browser" }), null, "iPhone di Chrome")
-  assert.equal(notificationPromptKind({ ...base, availability: "unsupported" }), null, "tidak didukung")
-  pass("Ajakan notifikasi: hanya bila server siap, perangkat belum aktif, izin belum diminta, dan tidak ditunda")
-}
-
-// 5. Modal Info Terbaru dibuka untuk pengumuman atau ajakan (versi baru selalu tampil sendiri)
-{
-  const none = { unreadCount: 0, prompt: null }
-  assert.equal(shouldShowOpeningModal(none), false, "tidak ada apa-apa")
-  assert.equal(shouldShowOpeningModal({ ...none, unreadCount: 1 }), true, "pengumuman belum dibaca")
-  assert.equal(shouldShowOpeningModal({ ...none, unreadCount: 2 }), true, "beberapa pengumuman")
-  assert.equal(shouldShowOpeningModal({ ...none, prompt: "enable" }), true, "ajakan notifikasi")
-  assert.equal(shouldShowOpeningModal({ ...none, prompt: "ios-install" }), true, "petunjuk iPhone")
-  pass("Modal Info Terbaru: dibuka untuk pengumuman belum dibaca atau ajakan notifikasi")
-}
-
-// 6. Penundaan ajakan tersimpan di localStorage; tanpa penyimpanan tidak error
-{
-  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage")
-  const store = new Map<string, string>()
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => void store.set(key, value),
-    },
-  })
-  assert.equal(readPromptSnoozedUntil(), 0, "belum pernah ditunda")
-  const until = snoozeNotificationPrompt(5_000)
-  assert.equal(until, 5_000 + NOTIFICATION_PROMPT_SNOOZE_MS)
-  assert.equal(readPromptSnoozedUntil(), until, "tersimpan")
-  assert.equal(NOTIFICATION_PROMPT_SNOOZE_MS, 3 * 24 * 60 * 60 * 1000, "tiga hari")
-  store.set("kp:ajakan-notifikasi-sampai", "bukan-angka")
-  assert.equal(readPromptSnoozedUntil(), 0, "nilai rusak dianggap tidak ditunda")
-
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    get() {
-      throw new Error("SecurityError")
-    },
-  })
-  assert.equal(readPromptSnoozedUntil(), 0, "penyimpanan diblokir")
-  assert.equal(snoozeNotificationPrompt(0), NOTIFICATION_PROMPT_SNOOZE_MS, "tetap mengembalikan batas")
-
-  if (original) Object.defineProperty(globalThis, "localStorage", original)
-  else Reflect.deleteProperty(globalThis, "localStorage")
-  pass("Penundaan ajakan: tiga hari, tersimpan lokal, aman tanpa penyimpanan")
+  assert.equal(notificationGate({ ...base, serverEnabled: false }), "open", "server tanpa kunci push")
+  assert.equal(notificationGate({ ...base, availability: "unsupported", permission: null }), "open", "tidak didukung")
+  pass("Izin wajib: menahan sampai diizinkan; server mati atau peramban tanpa dukungan tetap lewat")
 }
 
 // Mengaktifkan dan mematikan: peramban dan server bisa berhasil sendiri-sendiri.
@@ -201,8 +147,9 @@ function full(overrides: Partial<PushEnvironment>): PushEnvironment {
     },
   }
   const globals = {
-    navigator: { serviceWorker: { getRegistration: async () => ({ pushManager }) } },
-    Notification: { requestPermission: async () => "granted" },
+    navigator: {
+      serviceWorker: { getRegistration: async () => ({ pushManager }), ready: Promise.resolve({ pushManager }) },
+    },
     fetch: async () => new Response(null, { status: serverOk ? 204 : 503 }),
   }
   for (const [name, value] of Object.entries(globals)) {
@@ -210,10 +157,17 @@ function full(overrides: Partial<PushEnvironment>): PushEnvironment {
   }
 
   serverOk = false
-  await assert.rejects(enablePush(KEY), "server menolak: tidak boleh dianggap aktif")
+  await assert.rejects(subscribePush(KEY), "server menolak: tidak boleh dianggap aktif")
   assert.equal(subscribed, true, "langganan peramban tetap ada untuk dicoba lagi")
   serverOk = true
-  assert.equal(await enablePush(KEY), "enabled", "coba lagi berhasil")
+  assert.equal(await subscribePush(KEY), true, "coba lagi berhasil")
+
+  subscribed = false
+  const { subscribe } = pushManager
+  pushManager.subscribe = () => new Promise(() => {})
+  assert.equal(await subscribePush(KEY, 20), false, "layanan push diam: berhenti menunggu, bisa dicoba lagi")
+  pushManager.subscribe = subscribe
+  assert.equal(await subscribePush(KEY, 20), true)
 
   serverOk = false
   await disablePush()

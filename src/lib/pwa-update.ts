@@ -36,6 +36,8 @@ export interface PwaUpdateOptions {
   takeoverTimeoutMs?: number
   /** Batas waktu `registration.update()`; yang menggantung dianggap gagal. */
   updateTimeoutMs?: number
+  /** Lama minimum status `applying` sebelum halaman dimuat ulang. */
+  minimumApplyMs?: number
 }
 
 export interface PwaUpdateController {
@@ -55,6 +57,12 @@ export interface PwaUpdateController {
 const DEFAULT_CHECK_THROTTLE_MS = 45_000
 const DEFAULT_TAKEOVER_TIMEOUT_MS = 3_000
 const DEFAULT_UPDATE_TIMEOUT_MS = 30_000
+/**
+ * Memuat ulang sebenarnya seketika. Jeda ini disengaja (permintaan pemilik)
+ * agar pengguna sempat melihat bahwa aplikasinya diperbarui; animasinya ada di
+ * components/update-progress.tsx.
+ */
+export const UPDATE_APPLY_MS = 4_500
 
 class UpdateTimeoutError extends Error {}
 
@@ -65,6 +73,7 @@ export function createPwaUpdateController(
   const checkThrottleMs = options.checkThrottleMs ?? DEFAULT_CHECK_THROTTLE_MS
   const takeoverTimeoutMs = options.takeoverTimeoutMs ?? DEFAULT_TAKEOVER_TIMEOUT_MS
   const updateTimeoutMs = options.updateTimeoutMs ?? DEFAULT_UPDATE_TIMEOUT_MS
+  const minimumApplyMs = options.minimumApplyMs ?? UPDATE_APPLY_MS
 
   // Halaman dimuat dari worker lama → setiap worker baru yang aktif berarti
   // versi baru. Tanpa controller awal (instalasi pertama), controller pertama
@@ -164,6 +173,7 @@ export function createPwaUpdateController(
     async applyUpdate() {
       if (snapshot.status !== "available") return
       setStatus("applying")
+      const shown = new Promise<void>((resolve) => env.setTimeout(resolve, minimumApplyMs))
       const waiting = registration?.waiting
       if (waiting) {
         // Fallback: minta worker yang tertahan aktif dulu, lalu reload.
@@ -180,6 +190,7 @@ export function createPwaUpdateController(
           }
         })
       }
+      await shown
       reloadOnce()
     },
   }

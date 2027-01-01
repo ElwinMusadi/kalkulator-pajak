@@ -93,6 +93,7 @@ export function parseTaxInput(body: Record<string, unknown>, user: AuthUser): Ta
       isMutasiMasuk: body.isMutasiMasuk === true,
       isBayarOnline: body.isBayarOnline === true,
       isTembakRu: body.isTembakRu === true && hasModules(user, ["facility.tembak_ru"]),
+      isUjiCoba: body.isUjiCoba === true && user.role === "admin",
       warnaPlat,
       biayaLayanan,
     },

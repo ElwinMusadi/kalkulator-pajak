@@ -10,9 +10,10 @@ import {
   PaymentReceived,
   PaymentReminder,
 } from "@/components/billing/payment-panel";
-import { MaintenancePanel } from "@/components/maintenance-panel";
+import { MaintenancePanel, MaintenanceTestBanner } from "@/components/maintenance-panel";
 import { MobileResultBar } from "@/components/mobile-result-bar";
 import { NotificationCenterProvider } from "@/components/notification-center";
+import { NotificationGate } from "@/components/notification-gate";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { PwaUpdateNotice } from "@/components/pwa-update-notice";
 import { ResultEmpty } from "@/components/result-empty";
@@ -27,8 +28,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useMaintenance } from "@/hooks/use-maintenance";
-import type { MaintenanceInfo } from "@/lib/maintenance";
+import { useMaintenanceMode } from "@/hooks/use-maintenance";
 import type { TaxCalculationResult } from "@/types/tax";
 
 /**
@@ -56,22 +56,18 @@ export default function App() {
 /** Remount saat user berganti agar hasil dan input kalkulator tidak terbawa. */
 function AuthenticatedAppKeyed() {
   const user = useAuthenticatedUser();
-  const { hasPermission } = useAuth();
-  const maintenance = useMaintenance();
   return (
-    // Panel maintenance punya tombol notifikasi sendiri, jadi ajakan di modal
-    // Info Terbaru tidak ditampilkan dua kali.
-    <NotificationCenterProvider
-      key={user.id}
-      suppressPrompt={maintenance !== null && hasPermission("calculator")}
-    >
-      <AuthenticatedApp maintenance={maintenance} />
+    <NotificationCenterProvider key={user.id}>
+      <NotificationGate>
+        <AuthenticatedApp />
+      </NotificationGate>
     </NotificationCenterProvider>
   );
 }
 
-function AuthenticatedApp({ maintenance }: { maintenance: MaintenanceInfo | null }) {
+function AuthenticatedApp() {
   const user = useAuthenticatedUser();
+  const { maintenance, testing, setTesting } = useMaintenanceMode();
   const { billing, hasPermission } = useAuth();
   const [result, setResult] = useState<TaxCalculationResult | null>(null);
   const [requestedView, setRequestedView] = useState<AppView>("calculator");
@@ -92,8 +88,17 @@ function AuthenticatedApp({ maintenance }: { maintenance: MaintenanceInfo | null
     const wasBilled = seenState === "due" || seenState === "reminder";
     setPaidDueOn(wasBilled && billing?.state === "paid" ? billing.dueOn : null);
   }
+  /** Tombolnya berada jauh di bawah halaman, sedangkan isi penggantinya dari atas. */
+  function switchTesting(on: boolean) {
+    setTesting(on);
+    window.scrollTo(0, 0);
+  }
   const showResult =
-    view === "calculator" && canUseCalculator && !maintenance && !locked && result;
+    view === "calculator" &&
+    canUseCalculator &&
+    (!maintenance || testing) &&
+    !locked &&
+    result;
 
   return (
     <div className="app-background min-h-screen overflow-x-hidden pb-0!">
@@ -136,13 +141,20 @@ function AuthenticatedApp({ maintenance }: { maintenance: MaintenanceInfo | null
           </>
         )}
 
+        {view === "calculator" && testing && maintenance && (
+          <MaintenanceTestBanner info={maintenance} onEnd={() => switchTesting(false)} />
+        )}
+
         {view === "admin" ? (
           <main>
             <UserManagementPage />
           </main>
-        ) : canUseCalculator && maintenance ? (
+        ) : canUseCalculator && maintenance && !testing ? (
           <main>
-            <MaintenancePanel info={maintenance} isAdmin={isAdmin} />
+            <MaintenancePanel
+              info={maintenance}
+              onTest={isAdmin ? () => switchTesting(true) : undefined}
+            />
           </main>
         ) : canUseCalculator && locked && billing ? (
           <main>
@@ -168,7 +180,7 @@ function AuthenticatedApp({ maintenance }: { maintenance: MaintenanceInfo | null
                 </p>
               </div>
               <div className="px-5 py-5 sm:px-6 sm:py-6">
-                <TaxCalculatorForm onResult={setResult} />
+                <TaxCalculatorForm onResult={setResult} isUjiCoba={testing} />
               </div>
             </section>
 

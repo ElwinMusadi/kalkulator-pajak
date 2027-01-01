@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import {
   createPwaUpdateController,
+  UPDATE_APPLY_MS,
   type PwaUpdateRegistration,
 } from "../src/lib/pwa-update.ts"
 
@@ -17,6 +18,8 @@ interface FakeOptions {
 function setup({ controlled, online = true }: FakeOptions) {
   const state = { controlled, online, now: 1_000_000, reloads: 0 }
   const timers: Array<() => void> = []
+  /** Jeda animasi pembaruan; dilepas lewat finishAnimation(). */
+  const animations: Array<() => void> = []
   const store = createPwaUpdateController(
     {
       hasController: () => state.controlled,
@@ -25,7 +28,8 @@ function setup({ controlled, online = true }: FakeOptions) {
         state.reloads += 1
       },
       now: () => state.now,
-      setTimeout: (callback) => {
+      setTimeout: (callback, ms) => {
+        if (ms === UPDATE_APPLY_MS) return animations.push(callback)
         timers.push(callback)
         return timers.length
       },
@@ -36,7 +40,8 @@ function setup({ controlled, online = true }: FakeOptions) {
   store.subscribe(() => {
     notifications += 1
   })
-  return { state, store, timers, notifications: () => notifications }
+  const finishAnimation = () => animations.splice(0).forEach((fire) => fire())
+  return { state, store, timers, finishAnimation, notifications: () => notifications }
 }
 
 function fakeRegistration(
@@ -81,7 +86,7 @@ console.log("Menjalankan PWA update tests...\n")
 
 // 2. Pembaruan: worker baru mengambil alih → tersedia, tanpa reload otomatis.
 {
-  const { state, store, notifications } = setup({ controlled: true })
+  const { state, store, finishAnimation, notifications } = setup({ controlled: true })
   store.setRegistration(fakeRegistration())
   store.handleNeedReload()
   store.handleControllerChange()
@@ -95,8 +100,12 @@ console.log("Menjalankan PWA update tests...\n")
   for (let i = 0; i < 5; i++) state.now += 60 * 60 * 1000
   assert.equal(store.getSnapshot().status, "available")
 
-  await store.applyUpdate()
+  const applied = store.applyUpdate()
   assert.equal(store.getSnapshot().status, "applying")
+  await Promise.resolve()
+  assert.equal(state.reloads, 0, "animasi pembaruan selesai dulu")
+  finishAnimation()
+  await applied
   assert.equal(state.reloads, 1)
   await store.applyUpdate()
   store.handleControllerChange()
@@ -117,7 +126,7 @@ console.log("Menjalankan PWA update tests...\n")
 
 // 4. Fallback worker `waiting`: tandai tersedia, SKIP_WAITING lalu reload sekali.
 {
-  const { state, store, timers } = setup({ controlled: true })
+  const { state, store, timers, finishAnimation } = setup({ controlled: true })
   const reg = fakeRegistration()
   const waiting = fakeWaiting()
   reg.waiting = waiting
@@ -128,6 +137,7 @@ console.log("Menjalankan PWA update tests...\n")
   assert.deepEqual(waiting.messages, [{ type: "SKIP_WAITING" }])
   assert.equal(state.reloads, 0, "menunggu worker mengambil alih dulu")
   store.handleControllerChange()
+  finishAnimation()
   await applying
   assert.equal(state.reloads, 1)
   timers.forEach((fire) => fire())
@@ -137,11 +147,14 @@ console.log("Menjalankan PWA update tests...\n")
 
 // 5. Worker waiting yang tidak pernah mengambil alih: timeout → tetap reload sekali.
 {
-  const { state, store, timers } = setup({ controlled: true })
+  const { state, store, timers, finishAnimation } = setup({ controlled: true })
   const reg = fakeRegistration()
   reg.waiting = fakeWaiting()
   store.setRegistration(reg)
   const applying = store.applyUpdate()
+  finishAnimation()
+  await Promise.resolve()
+  assert.equal(state.reloads, 0, "animasi selesai, tetapi worker belum siap")
   timers.forEach((fire) => fire())
   await applying
   assert.equal(state.reloads, 1)

@@ -5,6 +5,8 @@
  * aplikasi Android, supaya kalimat yang bergantung pada Pergub hanya ada di sini.
  */
 
+import { differenceInCalendarDays, format } from "date-fns"
+import { id as idLocale } from "date-fns/locale"
 import { formatPersen, formatRupiah } from "./format.ts"
 import { getPergub } from "./pergub.ts"
 import {
@@ -12,6 +14,7 @@ import {
   BIAYA_LAYANAN_LABEL,
   WARNA_PLAT_LABEL,
   type TaxCalculationResult,
+  type TaxCalculatorInput,
 } from "../types/tax.ts"
 
 export type ComponentKey = "pkb" | "opsen" | "swdkllj" | "biaya" | "layanan";
@@ -211,6 +214,63 @@ export function buildTiles(result: TaxCalculationResult): ComponentTile[] {
   return tiles;
 }
 
+export type NoticeKind = "pajak-aktif" | "stnk-habis" | "plat-kuning"
+
+export interface ResultNotice {
+  kind: NoticeKind
+  title: string
+  /** Bagian di antara dua tanda ** dicetak tebal. */
+  paragraphs: string[]
+}
+
+/** Keadaan kendaraan yang diberitahukan lewat modal begitu total biayanya muncul. */
+export function buildNotices(
+  input: TaxCalculatorInput,
+  result: TaxCalculationResult,
+): ResultNotice[] {
+  const tanggal = (date: Date) => format(date, "d MMMM yyyy", { locale: idLocale })
+  const notices: ResultNotice[] = []
+  if (isPajakAktif(result)) {
+    notices.push({
+      kind: "pajak-aktif",
+      title: "Pajak Kendaraan Ini Masih Aktif",
+      paragraphs: [
+        `Pajaknya berlaku sampai **${tanggal(input.jatuhTempoPajak)}**, masih **${result.hariMenujuJatuhTempo} hari lagi**.`,
+        `Total biaya yang muncul adalah hitungan bila pajaknya dibayar pada **${tanggal(input.tanggalBayar)}**.`,
+      ],
+    })
+  }
+  if (differenceInCalendarDays(input.jatuhTempoStnk, input.tanggalBayar) < 0) {
+    notices.push({
+      kind: "stnk-habis",
+      title: "Masa Berlaku STNK Telah Habis",
+      paragraphs: [
+        `STNK kendaraan ini berakhir pada **${tanggal(input.jatuhTempoStnk)}**.`,
+        `STNK dan pelat nomor (TNKB) harus diganti. Biayanya **${formatRupiah(result.biayaStnk + result.biayaTnkb)}** sudah termasuk dalam total biaya.`,
+      ],
+    })
+  }
+  if (result.warnaPlat === "kuning") {
+    notices.push({
+      kind: "plat-kuning",
+      title: "Total Biaya Plat Kuning Bersifat Kisaran",
+      paragraphs: [
+        "Total biaya yang muncul untuk kendaraan plat kuning ini adalah **perkiraan, bukan biaya pasti**.",
+        "Kendaraan plat kuning harus melalui proses **Penetapan Jasa Raharja (JR) di Loket SAMSAT**.",
+      ],
+    })
+  }
+  return notices
+}
+
+/**
+ * Jatuh tempo pajak masih > 90 hari lagi dan tanpa tunggakan. Biaya tetap
+ * ditampilkan; hanya keterangan statusnya yang berubah.
+ */
+function isPajakAktif(result: TaxCalculationResult): boolean {
+  return result.tahunTunggakan === 0 && result.hariMenujuJatuhTempo > 90
+}
+
 export interface ResultDescription {
   pergubLabel: string
   /** Jatuh tempo masih lebih dari 90 hari lagi dan tanpa tunggakan. */
@@ -242,14 +302,11 @@ export function describeResult(result: TaxCalculationResult): ResultDescription 
   // Plat kuning: total hanya kisaran sampai ada Penetapan Jasa Raharja di loket.
   const isPlatKuning = result.warnaPlat === "kuning";
   const tarifLabel = formatPersen(result.tarifPkbBerjalan);
-  // Jatuh tempo pajak masih > 90 hari lagi dan tanpa tunggakan → pajak masih
-  // aktif. Biaya tetap ditampilkan; hanya keterangan status yang berubah.
-  const isPajakAktif =
-    result.tahunTunggakan === 0 && result.hariMenujuJatuhTempo > 90;
+  const pajakAktif = isPajakAktif(result);
   const statusLine =
     result.tahunTunggakan > 0
       ? `${result.tahunTunggakan} tahun tunggakan · 1 tahun berjalan`
-      : isPajakAktif
+      : pajakAktif
         ? "Pajak Aktif"
         : "Tidak ada tunggakan · bayar tahun berjalan";
   // Mengikuti pilihan gempa yang benar-benar dipakai perhitungan (termasuk
@@ -273,6 +330,9 @@ export function describeResult(result: TaxCalculationResult): ResultDescription 
   const copyText = [
     "RINGKASAN PENETAPAN PAJAK KENDARAAN",
     `Dasar: ${pergub.label}`,
+    result.isUjiCoba
+      ? "UJI COBA: Pergub ini sudah berakhir, jangan dipakai untuk penetapan."
+      : null,
     isPlatMerah || isPlatKuning
       ? `Plat ${WARNA_PLAT_LABEL[result.warnaPlat]} · Tarif PKB ${tarifLabel}`
       : null,
@@ -311,8 +371,8 @@ export function describeResult(result: TaxCalculationResult): ResultDescription 
     .join("\n");
 
   return {
-    pergubLabel: pergub.shortLabel,
-    isPajakAktif,
+    pergubLabel: result.isUjiCoba ? `${pergub.shortLabel} (uji coba)` : pergub.shortLabel,
+    isPajakAktif: pajakAktif,
     statusLine,
     tarifLabel: isPlatMerah || isPlatKuning ? tarifLabel : null,
     isKisaran: isPlatKuning,

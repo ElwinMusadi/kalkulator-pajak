@@ -25,7 +25,7 @@ import {
   NopolLookupMessage,
 } from "@/components/nopol-lookup-status";
 import { PlateColorRadioGroup } from "@/components/plate-color-radio-group";
-import { YellowPlateNotice } from "@/components/yellow-plate-notice";
+import { ResultNoticeDialog } from "@/components/result-notice";
 import { useAuth } from "@/auth/auth-context";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Accordion } from "@/components/ui/accordion";
@@ -62,6 +62,7 @@ import {
   golonganSwdkllj,
   TARIF_SWDKLLJ,
 } from "@/lib/swdkllj";
+import { buildNotices, type NoticeKind, type ResultNotice } from "@/lib/result-display";
 import { calculateTax } from "@/lib/tax-calculator";
 import {
   BIAYA_LAYANAN_INPUT_MAX_LENGTH,
@@ -151,7 +152,7 @@ function plateFromData(raw: unknown): WarnaPlat {
 function calculateInPeriod(
   input: TaxCalculatorInput,
 ): TaxCalculationResult | null {
-  return resolvePergub(input.tanggalBayar) ? calculateTax(input) : null;
+  return resolvePergub(input.tanggalBayar, input.isUjiCoba) ? calculateTax(input) : null;
 }
 
 /** CC bilangan bulat positif dari isian atau data kendaraan; selain itu null. */
@@ -259,9 +260,11 @@ function BiayaLayananField({
 
 interface TaxCalculatorFormProps {
   onResult: (result: TaxCalculationResult | null) => void;
+  /** Admin menguji selama maintenance; lihat resolvePergub. */
+  isUjiCoba?: boolean;
 }
 
-export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
+export function TaxCalculatorForm({ onResult, isUjiCoba = false }: TaxCalculatorFormProps) {
   const [nopol, setNopol] = useState("");
   const [njkb, setNjkb] = useState("");
   const [njub, setNjub] = useState("0");
@@ -347,21 +350,29 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
   const appliedVehicleRef = useRef<VehicleData | null>(null);
   const skipLookupRecalculationRef = useRef(false);
   const nopolInputRef = useRef<HTMLInputElement>(null);
-  const [yellowNoticeOpen, setYellowNoticeOpen] = useState(false);
-  const yellowNoticeShownRef = useRef(false);
+  const [notices, setNotices] = useState<ResultNotice[]>([]);
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const shownNoticesRef = useRef(new Set<NoticeKind>());
 
   /**
-   * Meneruskan hasil dan menampilkan modal "kisaran" untuk plat kuning.
-   * Hasil otomatis (lookup/hitung ulang) memunculkannya sekali per Nopol agar
-   * tidak menyela saat isian dikoreksi; tombol Hitung selalu memunculkannya.
+   * Menghitung, meneruskan hasilnya, lalu memberitahukan keadaan kendaraan
+   * (pajak masih aktif, STNK habis, plat kuning). Hasil otomatis
+   * memberitahukan tiap hal sekali per Nopol agar tidak menyela saat isian
+   * dikoreksi; tombol Hitung selalu memberitahukannya. Null menghapus hasil.
    */
   const publishResult = useCallback(
-    (result: TaxCalculationResult | null, submitted = false) => {
+    (input: TaxCalculatorInput | null, submitted = false) => {
+      const result = input && calculateInPeriod(input);
       onResult(result);
-      if (result?.warnaPlat !== "kuning") return;
-      if (yellowNoticeShownRef.current && !submitted) return;
-      yellowNoticeShownRef.current = true;
-      setYellowNoticeOpen(true);
+      if (!input || !result) return;
+      const shown = shownNoticesRef.current;
+      const next = buildNotices(input, result).filter(
+        ({ kind }) => submitted || !shown.has(kind),
+      );
+      if (next.length === 0) return;
+      for (const { kind } of next) shown.add(kind);
+      setNotices(next);
+      setNoticeOpen(true);
     },
     [onResult],
   );
@@ -408,7 +419,7 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
     setValidationError(null);
     setInvalidField(null);
     hasCalculated.current = false;
-    yellowNoticeShownRef.current = false;
+    shownNoticesRef.current.clear();
     publishResult(null);
   }
 
@@ -441,7 +452,7 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
     hasCalculated.current = false;
 
     // Di HP, keyboard menutupi data dan total yang baru muncul. Dilepas sebelum
-    // modal plat kuning terbuka, agar fokus (dan keyboard) tidak kembali ke Nopol
+    // modal pemberitahuan terbuka, agar fokus (dan keyboard) tidak kembali ke Nopol
     // saat modal ditutup. Desktop tetap fokus untuk mengetik Nopol berikutnya.
     if (window.matchMedia("(pointer: coarse)").matches) nopolInputRef.current?.blur();
 
@@ -450,7 +461,7 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
     const pajakDate = isoToDate(vehicleData.jatuhTempoPajak);
     const plate = plateFromData(vehicleData.warnaPlat);
     const { tanggalBayar, biayaLayanan } = lookupInputRef.current;
-    const pergubLookup = tanggalBayar ? resolvePergub(tanggalBayar) : null;
+    const pergubLookup = tanggalBayar ? resolvePergub(tanggalBayar, isUjiCoba) : null;
     // Gempa otomatis aktif hanya bila plat EB + UPT asal salah satu kabupaten
     // terdampak. Status unknown/not_eligible tetap nonaktif (cek manual).
     // Nilainya hanya dipakai pada Pergub yang membedakan wilayah gempa (54).
@@ -517,28 +528,27 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
       tanggalBayar
     ) {
       hasCalculated.current = true;
-      publishResult(
-        calculateInPeriod({
-          njkb: vehicleData.njkb,
-          njub: njubValue,
-          bobot: vehicleData.bobot || BOBOT_MAP[jenisNormal],
-          jenisKendaraan: jenisNormal,
-          isiSilinder: ccValue,
-          jatuhTempoPajak: pajakDate,
-          jatuhTempoStnk: stnkDate,
-          tanggalBayar,
-          isDomisiliGempa: autoGempa,
-          isMutasiMasuk: false,
-          isBayarOnline: false,
-          isTembakRu: false,
-          warnaPlat: plate,
-          biayaLayanan,
-        }),
-      );
+      publishResult({
+        njkb: vehicleData.njkb,
+        njub: njubValue,
+        bobot: vehicleData.bobot || BOBOT_MAP[jenisNormal],
+        jenisKendaraan: jenisNormal,
+        isiSilinder: ccValue,
+        jatuhTempoPajak: pajakDate,
+        jatuhTempoStnk: stnkDate,
+        tanggalBayar,
+        isDomisiliGempa: autoGempa,
+        isMutasiMasuk: false,
+        isBayarOnline: false,
+        isTembakRu: false,
+        isUjiCoba,
+        warnaPlat: plate,
+        biayaLayanan,
+      });
     } else {
       publishResult(null);
     }
-  }, [vehicleData, publishResult]);
+  }, [vehicleData, publishResult, isUjiCoba]);
 
   const effectiveBobot =
     bobot ?? (jenisKendaraan ? BOBOT_MAP[jenisKendaraan] : 1.0);
@@ -564,12 +574,13 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
       isMutasiMasuk,
       isBayarOnline,
       isTembakRu,
+      isUjiCoba,
       warnaPlat,
       biayaLayanan,
     };
   }, [njkb, njub, effectiveBobot, jenisKendaraan, isiSilinder, jatuhTempoPajak,
     jatuhTempoStnk, tanggalBayar, isDomisiliGempa, isMutasiMasuk,
-    isBayarOnline, isTembakRu, warnaPlat, biayaLayanan]);
+    isBayarOnline, isTembakRu, isUjiCoba, warnaPlat, biayaLayanan]);
 
   // Setelah hasil pertama, seluruh edit memakai state form terkini. Input inti
   // yang dikosongkan menghapus hasil lama; izin biaya dicabut membuang biayanya.
@@ -580,13 +591,12 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
       return;
     }
     if (!hasCalculated.current) return;
-    const input = getCalculatorInput();
-    publishResult(input ? calculateInPeriod(input) : null);
+    publishResult(getCalculatorInput());
   }, [vehicleData, getCalculatorInput, publishResult]);
 
   // Aturan Pergub mengikuti tanggal bayar. Toggle gempa hanya untuk Pergub
   // yang membedakan wilayah gempa; toggle online hanya bila ada diskonnya.
-  const pergub = tanggalBayar ? resolvePergub(tanggalBayar) : null;
+  const pergub = tanggalBayar ? resolvePergub(tanggalBayar, isUjiCoba) : null;
   const gempaBerlaku = hasWilayahGempa(pergub);
   const tarifOnline = pergub?.diskonOnlinePersen ?? null;
   const gempaActive = gempaBerlaku && isDomisiliGempa;
@@ -646,7 +656,7 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
     // bayar dikoreksi ke dalam masa berlaku.
     if (tanggalBayarDiLuarMasa) openSection("tax-period");
     hasCalculated.current = true;
-    publishResult(calculateInPeriod(input), true);
+    publishResult(input, true);
   }
 
   const njkbNumber = parseFloat(njkb);
@@ -1356,9 +1366,10 @@ export function TaxCalculatorForm({ onResult }: TaxCalculatorFormProps) {
         </Button>
       </div>
 
-      <YellowPlateNotice
-        open={yellowNoticeOpen}
-        onClose={() => setYellowNoticeOpen(false)}
+      <ResultNoticeDialog
+        notices={notices}
+        open={noticeOpen}
+        onClose={() => setNoticeOpen(false)}
       />
     </form>
   );

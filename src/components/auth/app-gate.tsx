@@ -1,11 +1,13 @@
-import { useEffect, useEffectEvent } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import type { ReactNode } from "react"
 import { Loader2, RefreshCw, ServerCrash, WifiOff } from "lucide-react"
 import { useAuth } from "@/auth/auth-context"
 import { FullScreenState } from "@/components/auth/full-screen-state"
 import { LoginPage } from "@/components/auth/login-page"
+import { IosInstallScreen } from "@/components/notification-gate"
 import { Button } from "@/components/ui/button"
 import { useOnlineStatus } from "@/hooks/use-online-status"
+import { currentPushEnvironment, detectPushAvailability } from "@/lib/push"
 
 /**
  * Gerbang aplikasi: memastikan perangkat online dan sesi valid sebelum
@@ -14,6 +16,7 @@ import { useOnlineStatus } from "@/hooks/use-online-status"
 export function AppGate({ children }: { children: ReactNode }) {
   const isOnline = useOnlineStatus()
   const { status, bootError, refresh } = useAuth()
+  const [availability] = useState(() => detectPushAvailability(currentPushEnvironment()))
 
   // Bootstrap yang gagal karena offline dicoba ulang otomatis saat kembali
   // online. Hanya bereaksi pada transisi koneksi, bukan setiap perubahan status.
@@ -40,6 +43,10 @@ export function AppGate({ children }: { children: ReactNode }) {
         }
       />
     )
+  }
+
+  if (availability === "ios-needs-install" || availability === "ios-other-browser") {
+    return <IosInstallScreen availability={availability} />
   }
 
   if (status === "loading") {

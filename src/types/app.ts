@@ -4,7 +4,7 @@
  */
 
 import type { PergubRule } from "../lib/pergub.ts"
-import type { ComponentTile, ResultDescription } from "../lib/result-display.ts"
+import type { ComponentTile, ResultDescription, ResultNotice } from "../lib/result-display.ts"
 import type { AuthMeResponse } from "./auth.ts"
 import type { BiayaLayananKey, JenisKendaraan, TaxCalculationResult, WarnaPlat } from "./tax.ts"
 
@@ -38,6 +38,8 @@ export interface CalculateTaxRequest {
   isMutasiMasuk?: boolean
   isBayarOnline?: boolean
   isTembakRu?: boolean
+  /** Hanya berlaku untuk Admin; lihat resolvePergub. */
+  isUjiCoba?: boolean
   biayaLayanan?: Partial<Record<BiayaLayananKey, number>>
 }
 
@@ -45,7 +47,7 @@ export interface CalculateTaxRequest {
 export interface CalculateTaxResponse {
   result: TaxCalculationResult | null
   /** Siap tampil: aplikasi tidak menyusun kalimat atau rincian sendiri. */
-  display: (ResultDescription & { tiles: ComponentTile[] }) | null
+  display: (ResultDescription & { tiles: ComponentTile[]; notices: ResultNotice[] }) | null
 }
 
 export interface TaxRulesResponse {

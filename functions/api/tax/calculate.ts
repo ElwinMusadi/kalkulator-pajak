@@ -17,7 +17,7 @@ import {
 import { parseTaxInput } from "../../../server/tax/input.ts"
 import type { AppFunction } from "../../../server/types.ts"
 import { resolvePergub } from "../../../src/lib/pergub.ts"
-import { buildTiles, describeResult } from "../../../src/lib/result-display.ts"
+import { buildNotices, buildTiles, describeResult } from "../../../src/lib/result-display.ts"
 import { calculateTax } from "../../../src/lib/tax-calculator.ts"
 import type { CalculateTaxResponse } from "../../../src/types/app.ts"
 
@@ -33,10 +33,15 @@ export const onRequestPost: AppFunction = async (ctx) => {
   const input = parseTaxInput(body.value, auth.user)
   if (!input.ok) return validationError(input.message)
 
-  const result = resolvePergub(input.value.tanggalBayar) ? calculateTax(input.value) : null
+  const { tanggalBayar, isUjiCoba } = input.value
+  const result = resolvePergub(tanggalBayar, isUjiCoba) ? calculateTax(input.value) : null
   const payload: CalculateTaxResponse = {
     result,
-    display: result && { ...describeResult(result), tiles: buildTiles(result) },
+    display: result && {
+      ...describeResult(result),
+      tiles: buildTiles(result),
+      notices: buildNotices(input.value, result),
+    },
   }
   return jsonResponse(payload)
 }

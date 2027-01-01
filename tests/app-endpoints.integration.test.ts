@@ -291,6 +291,12 @@ try {
     assert.match(display.copyText, /PKB tunggakan 3 tahun: dihapus 100%/)
     assert.match(display.copyText, /Total bayar \(kisaran\): Rp/)
     pass("Rincian siap tampil dari server, dan jumlah barisnya sama dengan total")
+
+    const aktif = { ...base, jatuhTempoPajak: "2027-06-10", jatuhTempoStnk: "2026-12-24", warnaPlat: "kuning" }
+    const notices = (await json<CalculateTaxResponse>(await calculate(lengkap, aktif))).display?.notices
+    assert.deepEqual(notices?.map(({ kind }) => kind), ["pajak-aktif", "stnk-habis", "plat-kuning"])
+    assert.match(notices?.[0].paragraphs.join(" ") ?? "", /10 Juni 2027.*167 hari lagi.*25 Desember 2026/)
+    pass("Pemberitahuan kendaraan ikut dikirim bersama rinciannya")
   }
 
   // 5. Validasi
@@ -366,6 +372,15 @@ try {
     const after = await rules()
     assert.deepEqual([after.today, after.maintenance?.tahun], ["2027-01-01", 2027])
     pass("Maintenance di aplikasi mulai tepat pergantian tahun WITA, bukan UTC")
+
+    const ujiCoba = { ...base, tanggalBayar: "2027-01-01", isUjiCoba: true }
+    const admin = (await appLogin("admin1")).body.token
+    const hasil = await json<CalculateTaxResponse>(await calculate(admin, ujiCoba))
+    assert.deepEqual([hasil.result?.pergub, hasil.result?.isUjiCoba], ["64-2026", true])
+    assert.equal(hasil.display?.pergubLabel, "Pergub 64/2026 (uji coba)")
+    const petugas = await json<CalculateTaxResponse>(await calculate(lengkap, ujiCoba))
+    assert.deepEqual(petugas, { result: null, display: null })
+    pass("Uji coba selama maintenance hanya dihitung untuk Admin")
   }
 
   // 8. Logout

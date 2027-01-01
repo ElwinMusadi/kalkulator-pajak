@@ -42,7 +42,7 @@ export const BOBOT_MAP: Record<JenisKendaraan, number> = {
  * - kuning: angkutan umum — tarif 0,5% untuk semua periode, tetapi SWDKLLJ
  *   memakai golongan non-angkutan umum, sehingga totalnya hanya KISARAN.
  *   Biaya pasti melalui Penetapan Jasa Raharja di Loket SAMSAT; form
- *   menampilkan modal pemberitahuan (yellow-plate-notice.tsx).
+ *   menampilkan modal pemberitahuan (result-notice.tsx).
  */
 export type WarnaPlat = "putih" | "hitam" | "merah" | "kuning"
 
@@ -252,6 +252,8 @@ export interface TaxCalculatorInput {
    * tanggalBayar; di luar masa berlaku calculateTax melempar RangeError.
    */
   pergub?: PergubId
+  /** Admin menguji kalkulator selama maintenance (lihat resolvePergub). */
+  isUjiCoba?: boolean
   /** Warna plat (TNKB); default "putih". Plat merah → tarif PKB 0,5% semua periode. */
   warnaPlat?: WarnaPlat
   /** Biaya BBN & Mutasi (bagian 5); nilai kosong/≤0/tidak valid diabaikan. */
@@ -262,6 +264,8 @@ export interface TaxCalculatorInput {
 export interface TaxCalculationResult {
   /** Pergub yang dipakai untuk perhitungan ini. */
   pergub: PergubId
+  /** Dihitung dengan Pergub yang sudah berakhir; bukan untuk penetapan. */
+  isUjiCoba: boolean
 
   // PKB
   pkbBerjalan: number

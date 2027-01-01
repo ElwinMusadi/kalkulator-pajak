@@ -93,6 +93,27 @@ export function currentPushEnvironment(): PushEnvironment {
   }
 }
 
+export type NotificationGate = "open" | "checking" | "ask" | "blocked"
+
+/**
+ * Izin notifikasi wajib sebelum aplikasi dipakai (permintaan pemilik, sama
+ * dengan aplikasi Android). Hanya izinnya yang ditahan, bukan pendaftaran ke
+ * server: jaringan yang memblokir push tidak boleh mengunci petugas. Peramban
+ * yang tidak mendukung notifikasi dan server tanpa kunci push juga lewat.
+ * iPhone/iPad di luar Layar Utama sudah ditahan lebih dulu oleh AppGate.
+ */
+export function notificationGate(input: {
+  /** null selama konfigurasi server belum dimuat. */
+  serverEnabled: boolean | null
+  availability: PushAvailability
+  permission: NotificationPermission | null
+}): NotificationGate {
+  if (input.availability !== "supported" || input.permission === "granted") return "open"
+  if (input.serverEnabled === null) return "checking"
+  if (!input.serverEnabled) return "open"
+  return input.permission === "denied" ? "blocked" : "ask"
+}
+
 // ---------------------------------------------------------------------------
 // Langganan perangkat ini
 
@@ -108,6 +129,24 @@ function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array): boolean {
   if (!a || a.byteLength !== b.length) return false
   const view = new Uint8Array(a)
   return view.every((byte, i) => byte === b[i])
+}
+
+/** Pemasangan pertama: worker baru aktif beberapa detik setelah halaman tampil. */
+const SERVICE_WORKER_WAIT_MS = 10_000
+/** Peramban bisa menunggu tanpa akhir bila jaringan memblokir layanan push-nya. */
+const PUSH_SERVICE_WAIT_MS = 20_000
+
+/** Null bila belum selesai setelah `ms`. */
+async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms)
+  })
+  try {
+    return await Promise.race([promise, late])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** Service worker PWA; null di mode dev (`npm run dev`) atau peramban tanpa SW. */
@@ -129,18 +168,18 @@ function toRequest(subscription: PushSubscription): PushSubscriptionRequest {
   }
 }
 
-export type EnablePushResult = "enabled" | "denied" | "no-service-worker"
-
 /**
- * Meminta izin (harus dipanggil dari klik pengguna, wajib di iPhone),
- * berlangganan dengan kunci VAPID server, lalu mendaftarkannya ke server.
- * Langganan dengan kunci server lama diganti.
+ * Berlangganan dengan kunci VAPID server lalu mendaftarkannya atas nama user
+ * yang masuk; izinnya harus sudah ada. Diulang setiap aplikasi dibuka, karena
+ * perangkat bisa berpindah user. Langganan dengan kunci server lama diganti.
+ * False bila service worker atau layanan push peramban tidak menjawab.
  */
-export async function enablePush(publicKey: string): Promise<EnablePushResult> {
-  const permission = await Notification.requestPermission()
-  if (permission !== "granted") return "denied"
-  const registration = await pwaRegistration()
-  if (!registration) return "no-service-worker"
+export async function subscribePush(
+  publicKey: string,
+  pushServiceWaitMs = PUSH_SERVICE_WAIT_MS,
+): Promise<boolean> {
+  const registration = await within(navigator.serviceWorker.ready, SERVICE_WORKER_WAIT_MS)
+  if (!registration) return false
 
   const serverKey = base64UrlToBytes(publicKey)
   let subscription = await registration.pushManager.getSubscription()
@@ -148,12 +187,16 @@ export async function enablePush(publicKey: string): Promise<EnablePushResult> {
     await subscription.unsubscribe().catch(() => false)
     subscription = null
   }
-  subscription ??= await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: serverKey,
-  })
+  subscription ??= await within(
+    registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: serverKey,
+    }),
+    pushServiceWaitMs,
+  )
+  if (!subscription) return false
   await pushApi.subscribe(toRequest(subscription))
-  return "enabled"
+  return true
 }
 
 /**
@@ -171,22 +214,6 @@ export async function disablePush(): Promise<void> {
     return
   }
   await subscription.unsubscribe().catch(() => false)
-}
-
-/**
- * Menyelaraskan langganan yang sudah ada dengan server (mis. perangkat
- * bersama berganti user, atau kunci server berganti). Tidak meminta izin.
- */
-export async function syncPushSubscription(publicKey: string): Promise<boolean> {
-  if (typeof Notification === "undefined" || Notification.permission !== "granted") return false
-  const subscription = await getDeviceSubscription()
-  if (!subscription) return false
-  if (!sameKey(subscription.options.applicationServerKey, base64UrlToBytes(publicKey))) {
-    await subscription.unsubscribe().catch(() => false)
-    return false
-  }
-  await pushApi.subscribe(toRequest(subscription))
-  return true
 }
 
 // ---------------------------------------------------------------------------
@@ -213,69 +240,4 @@ export function writeLastSeen(userId: string, createdAt: string): void {
 /** Ada pengumuman yang lebih baru dari yang terakhir dibuka. */
 export function hasUnread(latestCreatedAt: string | undefined, lastSeen: string | null): boolean {
   return Boolean(latestCreatedAt) && (lastSeen === null || latestCreatedAt! > lastSeen)
-}
-
-// ---------------------------------------------------------------------------
-// Modal saat aplikasi dibuka: versi baru, pengumuman, ajakan notifikasi
-
-/** "Nanti saja" pada ajakan notifikasi menunda ajakan berikutnya selama ini. */
-export const NOTIFICATION_PROMPT_SNOOZE_MS = 3 * 24 * 60 * 60 * 1000
-
-const PROMPT_SNOOZE_KEY = "kp:ajakan-notifikasi-sampai"
-
-export function readPromptSnoozedUntil(): number {
-  try {
-    const value = Number(localStorage.getItem(PROMPT_SNOOZE_KEY))
-    return Number.isFinite(value) ? value : 0
-  } catch {
-    return 0
-  }
-}
-
-export function snoozeNotificationPrompt(nowMs: number): number {
-  const until = nowMs + NOTIFICATION_PROMPT_SNOOZE_MS
-  try {
-    localStorage.setItem(PROMPT_SNOOZE_KEY, String(until))
-  } catch {
-    // Tanpa penyimpanan, ajakan bisa muncul lagi pada pembukaan berikutnya.
-  }
-  return until
-}
-
-export type NotificationPromptKind =
-  /** Tombol "Aktifkan notifikasi" (izin belum pernah diminta). */
-  | "enable"
-  /** iPhone/iPad di Safari: petunjuk pasang ke Layar Utama. */
-  | "ios-install"
-
-/**
- * Ajakan notifikasi pada modal pembuka: hanya bila server mendukung push,
- * perangkat ini belum aktif, izin belum diblokir, dan ajakan tidak sedang
- * ditunda. Izin yang ditolak tidak bisa diminta ulang dari aplikasi, jadi
- * petunjuknya hanya ada di dialog lonceng.
- */
-export function notificationPromptKind(input: {
-  serverEnabled: boolean
-  availability: PushAvailability
-  permission: NotificationPermission | null
-  deviceActive: boolean
-  snoozedUntil: number
-  nowMs: number
-}): NotificationPromptKind | null {
-  if (!input.serverEnabled || input.deviceActive || input.nowMs < input.snoozedUntil) return null
-  if (input.availability === "ios-needs-install") return "ios-install"
-  if (input.availability === "supported" && input.permission === "default") return "enable"
-  return null
-}
-
-/**
- * Modal Info Terbaru dibuka untuk pengumuman belum dibaca atau ajakan
- * notifikasi. Versi baru selalu menampilkan modal sendiri (wajib diperbarui),
- * terlepas dari fungsi ini.
- */
-export function shouldShowOpeningModal(input: {
-  unreadCount: number
-  prompt: NotificationPromptKind | null
-}): boolean {
-  return input.unreadCount > 0 || input.prompt !== null
 }
